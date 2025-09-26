@@ -1,0 +1,805 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:os="http://www.mulesoft.org/schema/mule/os" xmlns:email="http://www.mulesoft.org/schema/mule/email"
+	xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd
+http://www.mulesoft.org/schema/mule/email http://www.mulesoft.org/schema/mule/email/current/mule-email.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+	<os:object-store name="Object_store" doc:name="Object store" doc:id="860cc404-87c7-41a0-bb89-aebe6ea73d1b" />
+	<flow name="RefreshFacebookAccessToken" doc:id="4ffe3f99-e2d3-49dc-b881-6f36bc030e2a" >
+		<scheduler doc:name="Scheduler" doc:id="5bfcb7be-a35c-4f0a-b160-6d3a76729622" >
+			<scheduling-strategy >
+				<fixed-frequency frequency="4320000" timeUnit="SECONDS"/>
+			</scheduling-strategy>
+		</scheduler>
+		<logger level="INFO" doc:name="Logger" doc:id="fa414e4a-47a5-4a4d-80e4-c125314ea183" message="#[&quot;Token Test Started. UserName:&quot; ++ Mule::p('secure::SFDC_USERNAME')]"/>
+		<os:retrieve doc:name="Retrieve" doc:id="5c66acb8-9a00-4e80-b428-e2a9d0d58481" key="metaAccessToken" objectStore="Object_store" target="oldToken">
+			<os:default-value><![CDATA[${secure::FacebookAccessToken.DefaultValue}]]></os:default-value>
+		</os:retrieve>
+		<http:request method="GET" doc:name="Request" doc:id="7a5a1747-72a1-4ba2-a929-26228e132006" config-ref="FacebookGraphAPI" url="https://graph.facebook.com/v19.0/oauth/access_token">
+			<http:query-params><![CDATA[#[output application/java
+---
+{
+	"client_secret" : Mule::p('secure::Facebook.ClientSecret'),
+	"grant_type" : "fb_exchange_token",
+	"fb_exchange_token" : vars.oldToken,
+	"client_id" : Mule::p('secure::Facebook.ClientId')
+}]]]></http:query-params>
+		</http:request>
+		<os:store doc:name="Store" doc:id="a5071584-87ce-4ff4-8230-7ab681cbd884" key="metaAccessToken" objectStore="Object_store">
+			<os:value><![CDATA[#[payload.access_token]]]></os:value>
+		</os:store>
+	</flow>
+	<flow name="Fb&amp;InstaCampaignAdsFlow1" doc:id="dfe2f4a6-69b1-478f-b0c2-d5cc59118d68" >
+		<http:listener doc:name="Listener" doc:id="647273b9-8813-4b52-af12-fb77c35686a2" config-ref="HTTP_Listener_config" path="/fb-insta-ads"/>
+		<logger level="INFO" doc:name="Logger" doc:id="b14ea382-ed3d-47fd-9fd5-0cd7cb8fa3c1" message='#["Facebook Ad Lead received."]'/>
+		<choice doc:name="Choice" doc:id="2293b89f-e1be-4cb7-8f65-404b56fbe440" >
+			<when expression="#[attributes.method == 'GET' and attributes.queryParams['hub.verify_token'] == 'webhooktoken99']" >
+				<set-payload value="#[attributes.queryParams['hub.challenge']]" doc:name="Set Payload" doc:id="b8f1e236-d6f8-4817-b505-0fc86e602e92" />
+				<logger level="INFO" doc:name="Logger" doc:id="cb08c788-4fe7-4e7c-930b-7fd0c1f4669c" message="#[payload]"/>
+				<set-payload value="#[payload]" doc:name="Set Payload" doc:id="b5aa5399-a9f7-43b4-92b1-2334ed7c63b0" />
+			</when>
+			<when expression="#[attributes.method == 'POST']">
+				<logger level="INFO" doc:name="Logger" doc:id="cf0e196b-8ef8-4762-8548-88af75b775f7" message="Received lead event: #[payload]"/>
+				<set-payload value="#[payload]" doc:name="Set Payload" doc:id="8911fb3a-068a-4db5-a759-e3e437529339" />
+				<foreach doc:name="For Each" doc:id="7a7068dc-cf54-438f-b0dc-75a86859d2ce" collection="#[payload.entry]">
+					<foreach doc:name="For Each" doc:id="3c47830f-5a29-46ec-b503-0d87a3adbb83" collection="#[payload.changes]">
+						<logger level="INFO" doc:name="Logger" doc:id="5743494e-545f-442c-b574-23023d2d9e87" message="#[payload.value.leadgen_id]"/>
+						<set-variable value='#["https://graph.facebook.com/v22.0/" ++ payload.value.leadgen_id ++ "?fields=field_data,created_time,platform,campaign_name,form_id"]' doc:name="leadUrl" doc:id="94191dd2-fc51-496a-9b25-28a054f4bf88" variableName="leadUrl"/>
+						<set-variable value='#["https://graph.facebook.com/v22.0/" ++ payload.value.page_id ++ "?fields=name,category,link,instagram_business_account"]' doc:name="pageUrl" doc:id="6d5e8b7b-59f4-4a32-a3dd-3e04dce4267a" variableName="pageUrl"/>
+						<flow-ref doc:name="Flow Reference" doc:id="6cdce349-2f0d-4889-8980-8a4f200696e0" name="Fb&amp;InstaCampaignAdsFlow"/>
+					</foreach>
+				</foreach>
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="Logger" doc:id="60740d4c-0399-45f3-9a1b-c449ac4773fd" message='#["Invalid Request"]'/>
+				<set-payload value="#[payload]" doc:name="Set Payload" doc:id="391256d0-0d83-46b2-a61f-df3174972367" />
+			</otherwise>
+		</choice>
+	</flow>
+	<flow name="Fb&amp;InstaCampaignAdsFlow" doc:id="cd534303-bcf5-4121-9abc-6bf00a6d2ce2" >
+		<!-- [STUDIO:"Listener"]<http:listener doc:name="Listener" doc:id="210709be-1830-4d9d-ae86-6874725a5043" config-ref="HTTP_Listener_config" path="/fb-insta-webhook"/> [STUDIO] -->
+		<os:retrieve doc:name="Retrieve" doc:id="94700631-eb70-45f2-8ec9-e7c83164e0d4" key="metaAccessToken" objectStore="Object_store" target="accessToken">
+			<os:default-value ><![CDATA[${secure::FacebookAccessToken.DefaultValue}]]></os:default-value>
+		</os:retrieve>
+		<logger level="INFO" doc:name="Logger" doc:id="e016d812-f861-4aa7-8b78-83d64e574b80" message="#[vars.accessToken]"/>
+		<http:request method="GET" doc:name="Get Page Data" doc:id="e828d09f-0531-489e-8a05-ca1e1668b403" config-ref="FacebookGraphAPI" url="#[vars.pageUrl]" >
+			<http:query-params ><![CDATA[#[output application/java
+---
+{
+	"access_token" : vars.accessToken default "EAAJBYj76EKwBPJRbyFx0hUDR5LQ3ZABZCwYMlAP5TBHMA6H8o8HNZA7nEVOD94tJWY8Ds333kiDoKnh2RkAaNRWSTtigO3VlSO2UXrE3NXOk7LpZCYa6ZAJO4HdZCkJA9fIcSCqRzTVUZBbQ6vAcsvaa52VsSFBfEEFZCUSwPZAVjAQR1KiTaTEuTLl2Yndnh"
+}]]]></http:query-params>
+		</http:request>
+		<set-variable value="#[payload.name]" doc:name="page" doc:id="7a111cc5-6c5a-4336-9063-4f4735f4fea4" variableName="page"/>
+		<http:request method="GET" doc:name="Get Lead Data" doc:id="a0896cdf-5c1d-43ae-be3f-cef6aace8f0a" config-ref="FacebookGraphAPI" url="#[vars.leadUrl]">
+			<http:query-params ><![CDATA[#[output application/java
+---
+{
+	"access_token" : vars.accessToken default "EAAJBYj76EKwBPJRbyFx0hUDR5LQ3ZABZCwYMlAP5TBHMA6H8o8HNZA7nEVOD94tJWY8Ds333kiDoKnh2RkAaNRWSTtigO3VlSO2UXrE3NXOk7LpZCYa6ZAJO4HdZCkJA9fIcSCqRzTVUZBbQ6vAcsvaa52VsSFBfEEFZCUSwPZAVjAQR1KiTaTEuTLl2Yndnh"
+}]]]></http:query-params>
+		</http:request>
+		<logger level="INFO" doc:name="Logger" doc:id="daca40df-a576-4fac-9aef-08c3ffa56a13" message="#[payload]"/>
+		<set-variable value="#[payload]" doc:name="RawPayload" doc:id="b9934399-a0f1-4222-94f0-fb419c650500" variableName="RawPayload"/>
+		<!-- [STUDIO:"checkDuplicates"]<flow-ref doc:name="checkDuplicates" doc:id="24e2b2b2-97f2-4f89-93f0-8dd1be126155" name="checkDuplicates" /> [STUDIO] -->
+		<set-payload value="#[vars.Rawpayload]" doc:name="Set Payload" doc:id="1155983f-9249-4ebc-9a43-3fccc71a475a" />
+		<ee:transform doc:name="Transform Message" doc:id="1c2bb794-c59a-4a6e-b00c-b5cf0e321539">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="validationResult"><![CDATA[%dw 2.0
+output application/json
+
+var leadData = 
+  payload.field_data reduce ((item, acc = {}) -> acc ++ { (item.name): item.values[0] })
+
+// Clean up raw email if it comes as email_address
+var rawLeadData = 
+  if (leadData.email_address? and leadData.email_address != null) 
+    leadData update {
+      case .email_address -> (leadData.email_address as String) replace "\u0040" with "@"
+    }
+  else if (leadData."email address"? and leadData."email address" != null)
+    leadData update {
+      case ."email address" -> (leadData."email address" as String) replace "\u0040" with "@"
+    }
+  else 
+    leadData
+
+// Normalize "full name"
+var withFullName =
+  if (rawLeadData."full name" != null)
+    rawLeadData
+  else if (rawLeadData."name" != null)
+    rawLeadData ++ { "full name": rawLeadData."name" }
+  else if (rawLeadData."full_name" != null)
+    rawLeadData ++ { "full name": rawLeadData."full_name" }
+  else
+    rawLeadData
+
+// Normalize "email"
+var withEmail =
+  if (withFullName.email != null)
+    withFullName
+  else if (withFullName."email_address" != null)
+    withFullName ++ { "email": withFullName."email_address" }
+  else if (withFullName."email address" != null)
+    withFullName ++ { "email": withFullName."email address" }
+  else
+    withFullName
+
+// Country code mapping (ISO 3166-1 alpha-2 -> Full Name)
+var countryMap = {
+  "AF": "Afghanistan",
+  "AFGHANISTAN": "Afghanistan",
+  "AL": "Albania",
+  "ALBANIA": "Albania",
+  "DZ": "Algeria",
+  "ALGERIA": "Algeria",
+  "AS": "American Samoa",
+  "AMERICAN SAMOA": "American Samoa",
+  "AD": "Andorra",
+  "ANDORRA": "Andorra",
+  "AO": "Angola",
+  "ANGOLA": "Angola",
+  "AI": "Anguilla",
+  "ANGUILLA": "Anguilla",
+  "AQ": "Antarctica",
+  "ANTARCTICA": "Antarctica",
+  "AG": "Antigua and Barbuda",
+  "ANTIGUA AND BARBUDA": "Antigua and Barbuda",
+  "AR": "Argentina",
+  "ARGENTINA": "Argentina",
+  "AM": "Armenia",
+  "ARMENIA": "Armenia",
+  "AW": "Aruba",
+  "ARUBA": "Aruba",
+  "AU": "Australia",
+  "AUSTRALIA": "Australia",
+  "AT": "Austria",
+  "AUSTRIA": "Austria",
+  "AZ": "Azerbaijan",
+  "AZERBAIJAN": "Azerbaijan",
+  "BS": "Bahamas",
+  "BAHAMAS": "Bahamas",
+  "BH": "Bahrain",
+  "BAHRAIN": "Bahrain",
+  "BD": "Bangladesh",
+  "BANGLADESH": "Bangladesh",
+  "BB": "Barbados",
+  "BARBADOS": "Barbados",
+  "BY": "Belarus",
+  "BELARUS": "Belarus",
+  "BE": "Belgium",
+  "BELGIUM": "Belgium",
+  "BZ": "Belize",
+  "BELIZE": "Belize",
+  "BJ": "Benin",
+  "BENIN": "Benin",
+  "BM": "Bermuda",
+  "BERMUDA": "Bermuda",
+  "BT": "Bhutan",
+  "BHUTAN": "Bhutan",
+  "BO": "Bolivia",
+  "BOLIVIA": "Bolivia",
+  "BA": "Bosnia and Herzegovina",
+  "BOSNIA AND HERZEGOVINA": "Bosnia and Herzegovina",
+  "BW": "Botswana",
+  "BOTSWANA": "Botswana",
+  "BR": "Brazil",
+  "BRAZIL": "Brazil",
+  "BN": "Brunei",
+  "BRUNEI": "Brunei",
+  "BG": "Bulgaria",
+  "BULGARIA": "Bulgaria",
+  "BF": "Burkina Faso",
+  "BURKINA FASO": "Burkina Faso",
+  "BI": "Burundi",
+  "BURUNDI": "Burundi",
+  "KH": "Cambodia",
+  "CAMBODIA": "Cambodia",
+  "CM": "Cameroon",
+  "CAMEROON": "Cameroon",
+  "CA": "Canada",
+  "CANADA": "Canada",
+  "CV": "Cape Verde",
+  "CAPE VERDE": "Cape Verde",
+  "KY": "Cayman Islands",
+  "CAYMAN ISLANDS": "Cayman Islands",
+  "CF": "Central African Republic",
+  "CENTRAL AFRICAN REPUBLIC": "Central African Republic",
+  "TD": "Chad",
+  "CHAD": "Chad",
+  "CL": "Chile",
+  "CHILE": "Chile",
+  "CN": "China",
+  "CHINA": "China",
+  "CX": "Christmas Island",
+  "CHRISTMAS ISLAND": "Christmas Island",
+  "CC": "Cocos (Keeling) Islands",
+  "COCOS (KEELING) ISLANDS": "Cocos (Keeling) Islands",
+  "CO": "Colombia",
+  "COLOMBIA": "Colombia",
+  "KM": "Comoros",
+  "COMOROS": "Comoros",
+  "CG": "Congo",
+  "CONGO": "Congo",
+  "CD": "Congo (Democratic Republic)",
+  "CONGO (DEMOCRATIC REPUBLIC)": "Congo (Democratic Republic)",
+  "CK": "Cook Islands",
+  "COOK ISLANDS": "Cook Islands",
+  "CR": "Costa Rica",
+  "COSTA RICA": "Costa Rica",
+  "HR": "Croatia",
+  "CROATIA": "Croatia",
+  "CU": "Cuba",
+  "CUBA": "Cuba",
+  "CY": "Cyprus",
+  "CYPRUS": "Cyprus",
+  "CZ": "Czech Republic",
+  "CZECH REPUBLIC": "Czech Republic",
+  "DK": "Denmark",
+  "DENMARK": "Denmark",
+  "DJ": "Djibouti",
+  "DJIBOUTI": "Djibouti",
+  "DM": "Dominica",
+  "DOMINICA": "Dominica",
+  "DO": "Dominican Republic",
+  "DOMINICAN REPUBLIC": "Dominican Republic",
+  "EC": "Ecuador",
+  "ECUADOR": "Ecuador",
+  "EG": "Egypt",
+  "EGYPT": "Egypt",
+  "SV": "El Salvador",
+  "EL SALVADOR": "El Salvador",
+  "GQ": "Equatorial Guinea",
+  "EQUATORIAL GUINEA": "Equatorial Guinea",
+  "ER": "Eritrea",
+  "ERITREA": "Eritrea",
+  "EE": "Estonia",
+  "ESTONIA": "Estonia",
+  "ET": "Ethiopia",
+  "ETHIOPIA": "Ethiopia",
+  "FJ": "Fiji",
+  "FIJI": "Fiji",
+  "FI": "Finland",
+  "FINLAND": "Finland",
+  "FR": "France",
+  "FRANCE": "France",
+  "GA": "Gabon",
+  "GABON": "Gabon",
+  "GM": "Gambia",
+  "GAMBIA": "Gambia",
+  "GE": "Georgia",
+  "GEORGIA": "Georgia",
+  "DE": "Germany",
+  "GERMANY": "Germany",
+  "GH": "Ghana",
+  "GHANA": "Ghana",
+  "GR": "Greece",
+  "GREECE": "Greece",
+  "GL": "Greenland",
+  "GREENLAND": "Greenland",
+  "GD": "Grenada",
+  "GRENADA": "Grenada",
+  "GU": "Guam",
+  "GUAM": "Guam",
+  "GT": "Guatemala",
+  "GUATEMALA": "Guatemala",
+  "GG": "Guernsey",
+  "GUERNSEY": "Guernsey",
+  "GN": "Guinea",
+  "GUINEA": "Guinea",
+  "GW": "Guinea-Bissau",
+  "GUINEA-BISSAU": "Guinea-Bissau",
+  "GY": "Guyana",
+  "GUYANA": "Guyana",
+  "HT": "Haiti",
+  "HAITI": "Haiti",
+  "HN": "Honduras",
+  "HONDURAS": "Honduras",
+  "HK": "Hong Kong",
+  "HONG KONG": "Hong Kong",
+  "HU": "Hungary",
+  "HUNGARY": "Hungary",
+  "IS": "Iceland",
+  "ICELAND": "Iceland",
+  "IN": "India",
+  "INDIA": "India",
+  "ID": "Indonesia",
+  "INDONESIA": "Indonesia",
+  "IR": "Iran",
+  "IRAN": "Iran",
+  "IQ": "Iraq",
+  "IRAQ": "Iraq",
+  "IE": "Ireland",
+  "IRELAND": "Ireland",
+  "IL": "Israel",
+  "ISRAEL": "Israel",
+  "IT": "Italy",
+  "ITALY": "Italy",
+  "JM": "Jamaica",
+  "JAMAICA": "Jamaica",
+  "JP": "Japan",
+  "JAPAN": "Japan",
+  "JO": "Jordan",
+  "JORDAN": "Jordan",
+  "KZ": "Kazakhstan",
+  "KAZAKHSTAN": "Kazakhstan",
+  "KE": "Kenya",
+  "KENYA": "Kenya",
+  "KI": "Kiribati",
+  "KIRIBATI": "Kiribati",
+  "KW": "Kuwait",
+  "KUWAIT": "Kuwait",
+  "KG": "Kyrgyzstan",
+  "KYRGYZSTAN": "Kyrgyzstan",
+  "LA": "Laos",
+  "LAOS": "Laos",
+  "LV": "Latvia",
+  "LATVIA": "Latvia",
+  "LB": "Lebanon",
+  "LEBANON": "Lebanon",
+  "LS": "Lesotho",
+  "LESOTHO": "Lesotho",
+  "LR": "Liberia",
+  "LIBERIA": "Liberia",
+  "LY": "Libya",
+  "LIBYA": "Libya",
+  "LI": "Liechtenstein",
+  "LIECHTENSTEIN": "Liechtenstein",
+  "LT": "Lithuania",
+  "LITHUANIA": "Lithuania",
+  "LU": "Luxembourg",
+  "LUXEMBOURG": "Luxembourg",
+  "MO": "Macao",
+  "MACAO": "Macao",
+  "MK": "North Macedonia",
+  "NORTH MACEDONIA": "North Macedonia",
+  "MG": "Madagascar",
+  "MADAGASCAR": "Madagascar",
+  "MW": "Malawi",
+  "MALAWI": "Malawi",
+  "MY": "Malaysia",
+  "MALAYSIA": "Malaysia",
+  "MV": "Maldives",
+  "MALDIVES": "Maldives",
+  "ML": "Mali",
+  "MALI": "Mali",
+  "MT": "Malta",
+  "MALTA": "Malta",
+  "MX": "Mexico",
+  "MEXICO": "Mexico",
+  "MD": "Moldova",
+  "MOLDOVA": "Moldova",
+  "MC": "Monaco",
+  "MONACO": "Monaco",
+  "MN": "Mongolia",
+  "MONGOLIA": "Mongolia",
+  "ME": "Montenegro",
+  "MONTENEGRO": "Montenegro",
+  "MA": "Morocco",
+  "MOROCCO": "Morocco",
+  "MZ": "Mozambique",
+  "MOZAMBIQUE": "Mozambique",
+  "MM": "Myanmar (Burma)",
+  "MYANMAR (BURMA)": "Myanmar (Burma)",
+  "NA": "Namibia",
+  "NAMIBIA": "Namibia",
+  "NP": "Nepal",
+  "NEPAL": "Nepal",
+  "NL": "Netherlands",
+  "NETHERLANDS": "Netherlands",
+  "NZ": "New Zealand",
+  "NEW ZEALAND": "New Zealand",
+  "NI": "Nicaragua",
+  "NICARAGUA": "Nicaragua",
+  "NE": "Niger",
+  "NIGER": "Niger",
+  "NG": "Nigeria",
+  "NIGERIA": "Nigeria",
+  "NO": "Norway",
+  "NORWAY": "Norway",
+  "OM": "Oman",
+  "OMAN": "Oman",
+  "PK": "Pakistan",
+  "PAKISTAN": "Pakistan",
+  "PA": "Panama",
+  "PANAMA": "Panama",
+  "PG": "Papua New Guinea",
+  "PAPUA NEW GUINEA": "Papua New Guinea",
+  "PY": "Paraguay",
+  "PARAGUAY": "Paraguay",
+  "PE": "Peru",
+  "PERU": "Peru",
+  "PH": "Philippines",
+  "PHILIPPINES": "Philippines",
+  "PL": "Poland",
+  "POLAND": "Poland",
+  "PT": "Portugal",
+  "PORTUGAL": "Portugal",
+  "PR": "Puerto Rico",
+  "PUERTO RICO": "Puerto Rico",
+  "QA": "Qatar",
+  "QATAR": "Qatar",
+  "RO": "Romania",
+  "ROMANIA": "Romania",
+  "RU": "Russia",
+  "RUSSIA": "Russia",
+  "RW": "Rwanda",
+  "RWANDA": "Rwanda",
+  "SA": "Saudi Arabia",
+  "SAUDI ARABIA": "Saudi Arabia",
+  "SN": "Senegal",
+  "SENEGAL": "Senegal",
+  "RS": "Serbia",
+  "SERBIA": "Serbia",
+  "SG": "Singapore",
+  "SINGAPORE": "Singapore",
+  "SK": "Slovakia",
+  "SLOVAKIA": "Slovakia",
+  "SI": "Slovenia",
+  "SLOVENIA": "Slovenia",
+  "ZA": "South Africa",
+  "SOUTH AFRICA": "South Africa",
+  "ES": "Spain",
+  "SPAIN": "Spain",
+  "LK": "Sri Lanka",
+  "SRI LANKA": "Sri Lanka",
+  "SD": "Sudan",
+  "SUDAN": "Sudan",
+  "SR": "Suriname",
+  "SURINAME": "Suriname",
+  "SE": "Sweden",
+  "SWEDEN": "Sweden",
+  "CH": "Switzerland",
+  "SWITZERLAND": "Switzerland",
+  "SY": "Syria",
+  "SYRIA": "Syria",
+  "TW": "Taiwan",
+  "TAIWAN": "Taiwan",
+  "TH": "Thailand",
+  "THAILAND": "Thailand",
+  "TR": "Turkey",
+  "TURKEY": "Turkey",
+  "UG": "Uganda",
+  "UGANDA": "Uganda",
+  "UA": "Ukraine",
+  "UKRAINE": "Ukraine",
+  "AE": "United Arab Emirates",
+  "UNITED ARAB EMIRATES": "United Arab Emirates",
+  "GB": "United Kingdom",
+  "UNITED KINGDOM": "United Kingdom",
+  "US": "United States",
+  "UNITED STATES": "United States",
+  "UY": "Uruguay",
+  "URUGUAY": "Uruguay",
+  "UZ": "Uzbekistan",
+  "UZBEKISTAN": "Uzbekistan",
+  "VE": "Venezuela",
+  "VENEZUELA": "Venezuela",
+  "VN": "Vietnam",
+  "VIETNAM": "Vietnam",
+  "YE": "Yemen",
+  "YEMEN": "Yemen",
+  "ZM": "Zambia",
+  "ZAMBIA": "Zambia",
+  "ZW": "Zimbabwe",
+  "ZIMBABWE": "Zimbabwe"
+}
+
+// Replace country codes with full names if found
+var normalizedLeadData = 
+  if (withEmail.country? and countryMap[upper(withEmail.country)]?) 
+    withEmail ++ { countryName: countryMap[upper(withEmail.country)] } 
+  else 
+    withEmail
+
+// Validation
+var requiredFields = ["full name", "email", "phone_number"]
+
+var missingFields = requiredFields filter ((field) -> 
+  !(normalizedLeadData[field] != null and !isEmpty(normalizedLeadData[field]))
+)
+
+var leadSource = 
+  if (payload.platform != null and payload.platform != "")
+    if (payload.platform == "fb") "Facebook Ad Campaign"
+    else if (payload.platform == "ig") "Instagram"
+    else "Unknown"
+  else if (payload.ad_id != null and payload.ad_id != "")
+    "Facebook Ad Campaign"
+  else 
+    "Instagram"
+
+---
+{
+  isValid: isEmpty(missingFields),
+  errors: if (isEmpty(missingFields)) [] else missingFields map ((field) -> field ++ " is missing or empty."),
+  leadData: if (isEmpty(missingFields)) normalizedLeadData ++ { "LeadSource": leadSource } else null
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="ee5713f6-79c4-4c97-82b3-ac41a3983dcd" >
+			<when expression="#[vars.validationResult.isValid == true]">
+				<set-payload value="#[vars.validationResult.leadData]" doc:name="Set Payload" doc:id="d5cde291-6e9d-43ba-af2f-d578d0efc20a" />
+				<until-successful maxRetries="5" doc:name="Until Successful" doc:id="02a0ec2f-ac56-4e00-b11d-0b469401c4fa" >
+					<!-- [STUDIO:"Transform Message"]<ee:transform doc:name="Transform Message" doc:id="33345bf6-4ab9-4b64-89ed-1e334573fdd3">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var leadData = payload // Access the nested leadData
+var emailValid = leadData.email matches /.+@.+\..+/ // Email regex validation
+var phoneValid = leadData.phone_number matches /^\d{10}$/ // Correct field name for phone number
+&#45;&#45;-
+// Conditional output based on validation
+if (emailValid and phoneValid) 
+  leadData
+else 
+  { error: "Invalid email or phone number format" }&#93;&#93;></ee:set-payload>
+					</ee:message>
+				</ee:transform> [STUDIO] -->
+					<ee:transform doc:name="Transform Message" doc:id="c6189a54-43f8-43a6-83cf-12c5effce718">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+var allowedHotelTypes = [
+    "Shang Properties",
+    "Shang Residences at Wack Wack",
+    "The Rise Makati",
+    "Aurelia Residences",
+    "Laya by Shang Properties",
+    "Haraya Residences",
+    "Horizon Homes",
+    "One Shangri-La Place",
+    "Shang Bauhinia Residences",
+    "Shang Salcedo Place",
+    "Shang Summit",
+    "The Shang Grand Tower",
+    "The St. Francis Shangri-La Place"
+]
+
+// mapping table: short codes or variants → picklist values
+var propertyMapping = {
+    // full codes
+    "aurelia_residences": "Aurelia Residences",
+    "shang_residences_at_wack_wack": "Shang Residences at Wack Wack",
+    "the_rise_makati": "The Rise Makati",
+    "laya_by_shang_properties": "Laya by Shang Properties",
+    "haraya_residences": "Haraya Residences",
+    "horizon_homes": "Horizon Homes",
+    "one_shangri_la_place": "One Shangri-La Place",
+    "shang_bauhinia_residences": "Shang Bauhinia Residences",
+    "shang_salcedo_place": "Shang Salcedo Place",
+    "shang_summit": "Shang Summit",
+    "the_shang_grand_tower": "The Shang Grand Tower",
+    "the_st_francis_shangri_la_place": "The St. Francis Shangri-La Place",
+    "shang_properties": "Shang Properties",
+    
+    // short codes
+    "aurelia": "Aurelia Residences",
+    "wack_wack": "Shang Residences at Wack Wack",
+    "wack": "Shang Residences at Wack Wack",
+    "rise": "The Rise Makati",
+    "makati" : "The Rise Makati",
+    "laya": "Laya by Shang Properties",
+    "haraya": "Haraya Residences",
+    "horizon": "Horizon Homes",
+    "one_shang": "One Shangri-La Place",
+    "bauhinia": "Shang Bauhinia Residences",
+    "salcedo": "Shang Salcedo Place",
+    "summit": "Shang Summit",
+    "grand_tower": "The Shang Grand Tower",
+    "st_francis": "The St. Francis Shangri-La Place"
+}
+
+var incomingRaw = 
+    if (!isEmpty(payload.property default null))
+        lower(payload.property)  // normalize to lowercase key
+    else 
+        vars.page default "Shang Properties"
+
+// get mapped value if exists
+var mappedHotelType = 
+    if (propertyMapping[incomingRaw] != null)
+        propertyMapping[incomingRaw]
+    else 
+        incomingRaw
+
+var normalizedHotelType =
+    if (allowedHotelTypes contains mappedHotelType)
+        mappedHotelType
+    else if (mappedHotelType startsWith "Shang Properties")
+        "Shang Properties"
+    else
+        "Shang Properties" // fallback default
+
+---
+[{
+    "FirstName": (payload."full name" splitBy " ")[0] default "N/A",
+    "LastName": (payload."full name" splitBy " ")[1 to -1] joinBy " " default "N/A",
+    "Company": payload."full name" default "N/A",
+    "Email": payload.email,
+    "City__c": payload.countryName default "Philippines", // adjust if you prefer actual city
+    "Hotel_Type__c": normalizedHotelType,
+    "Type_of_Purchase__c": payload."type_of_purchase" default "None",
+    "Phone": payload.phone_number default "N/A",
+    "Country__c" : payload.countryName default "Philippines",
+    "Representative_s_First_Name__c": "N/A",
+    "Representative_s_Last_Name__c": "N/A",
+    "Position_Designation__c": "N/A",
+    "R_Mobile_No__c": "0000000000",
+    "R_Date_of_Birth__c": "2000-01-01" as Date {format: "yyyy-MM-dd"},
+    "R_E_mail_Address__c": "na@example.com",
+    "LeadSource": (payload.LeadSource ++ "-" ++ vars.page) default "Instagram",
+    "MulesoftLeadSource__c" :  (payload.LeadSource ++ "-" ++ vars.page) default "Instagram"
+}]
+]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+					<logger level="INFO" doc:name="Logger" doc:id="924c5c80-2d08-482f-8091-38a18f5f7785" message="#[payload]"/>
+					<flow-ref doc:name="createlead" doc:id="bb60c11f-a99b-490f-9847-2fe6cc847a10" name="createlead"/>
+					<logger level="INFO" doc:name="Logger" doc:id="1c0ee496-cf95-4834-a8c0-83b651052b2d" message="#[payload]"/>
+					<ee:transform doc:name="Transform Message" doc:id="7e11f74a-6f99-41f5-bd4e-bcf0f1ecff39">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output text/plain
+---
+"New lead captured:\n" ++
+"Name: " ++ (vars.validationResult.leadData."full name" default "N/A") ++ "\n" ++
+"Email: " ++ (vars.validationResult.leadData.email default "N/A") ++ "\n" ++
+"Phone: " ++ (vars.validationResult.leadData.phone_number default "N/A") ++ "\n" ++
+"Lead Source: " ++ (vars.validationResult.leadData.LeadSource default "N/A")
+]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+					<!-- [STUDIO:"Send"]<email:send doc:name="Send" doc:id="c28ad29a-b957-479b-84b0-83148a8202e9" config-ref="Email_SMTP" fromAddress="gssarath99gmail.com" subject="New Lead Created">
+					<email:to-addresses>
+						<email:to-address value="saisarath.g@appistoki.com" />
+					</email:to-addresses>
+				</email:send> [STUDIO] -->
+				</until-successful>
+				<logger level="INFO" doc:name="Logger" doc:id="6e55a11d-b2f5-4c9e-908e-61430eb9156d" message="Lead Created: #[payload]"/>
+			</when>
+			<otherwise >
+				<set-payload value="#[vars.validationResult.errors]" doc:name="Invalid Payload" doc:id="d02482cd-6edb-417f-9a79-02ebdf65b245" />
+				<raise-error doc:name="Raise error" doc:id="886123e2-efd0-4268-a9df-2d8a4c63ff79" type='VALIDATION_ERROR:INVALID_PAYLOAD' description="Payload validation failed"/>
+			</otherwise>
+		</choice>
+		<error-handler >
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="409dd5ac-433c-4d43-98e2-852a1e07e14e" type="INVALID_INFO:LEAD_EXISTS">
+				<logger level="ERROR" doc:name="Logger" doc:id="4682fc45-1bf5-4471-ae2e-0f7e74bc7ef4" message='#[%dw 2.0&#10;output text/plain&#10;---&#10;&#10;                    "Lead Creation Failed "  ++ "\n\n" ++&#10;                    "Error Description: " ++ (error.description as String default "No error description available") ++ "\n" ++&#10;                    "Cause: " ++ (error.cause as String default "No cause available") ++ "\n\n" ++&#10;                    "Raw Payload Data: \n" ++&#10;                    if ( vars.RawPayload.field_data != null ) (write((vars.RawPayload.field_data map (item) -&gt; {&#10;	(item.name): item.values[0]&#10;}) reduce ((acc, current) -&gt; current ++ acc), "application/json"))&#10;                    else &#10;                        "No payload available"]'/>
+				<!-- [STUDIO:"Send"]<email:send doc:name="Send" doc:id="7d313270-f810-4c3f-9d51-0eb6ad0ae2b9" config-ref="Email_SMTP" fromAddress="gssarath99@gmail.com" subject="Lead Creation Failed: Duplicate Lead" >
+					<email:to-addresses >
+						<email:to-address value="saisarath.g@appistoki.com" />
+					</email:to-addresses>
+					<email:body >
+						<email:content ><![CDATA[#[%dw 2.0
+output text/plain
+&#45;&#45;-
+
+                    "Lead Creation Failed "  ++ "\n\n" ++
+                    "Error Description: " ++ (error.description as String default "No error description available") ++ "\n" ++
+                    "Cause: " ++ (error.cause as String default "No cause available") ++ "\n\n" ++
+                    "Raw Payload Data: \n" ++
+                    if ( vars.RawPayload.field_data != null ) (write((vars.RawPayload.field_data map (item) -> {
+	(item.name): item.values[0&#93;
+}) reduce ((acc, current) -> current ++ acc), "application/json"))
+                    else 
+                        "No payload available"&#93;&#93;&#93;></email:content>
+					</email:body>
+				</email:send> [STUDIO] -->
+			</on-error-propagate>
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="60cd23a7-aa35-44e5-a8c4-cb2eb3c86ca2" type="ANY">
+				<!-- [STUDIO:"Choice"]<choice doc:name="Choice" doc:id="9099daf7-e59c-4b65-8a96-e806e5c78613" >
+					<when expression='#[(error.errorType as String default "") contains "VALIDATION"&#93;'>
+						<logger level="WARN" doc:name="Logger" doc:id="2d1f83ae-f3cf-4206-bd2f-78deb47f6ead" message="Validation Error: #[error.message&#93;"/>
+						<email:send doc:name="Send" doc:id="c45defe2-2197-4cfb-aa58-9352c725bd95" config-ref="Email_SMTP" fromAddress="gssarath99@gmail.com" subject="Lead Creation Failed: Validation Error">
+							<email:to-addresses >
+								<email:to-address value="saisarath.g@appistoki.com" />
+							</email:to-addresses>
+							<email:body >
+								<email:content ><![CDATA[#[%dw 2.0
+output text/plain
+&#45;&#45;-
+"Lead creation failed due to invalid payload:\n\n" ++
+"Raw Payload: \n" ++
+write(payload, "application/json")&#93;&#93;&#93;></email:content>
+							</email:body>
+						</email:send>
+					</when>
+					<otherwise >
+						<logger level="ERROR" doc:name="Logger" doc:id="0fd0eb4f-562f-4e17-bed2-4b0e66007aef" message="Critical Error: #[error.message&#93;"/>
+						<email:send doc:name="Send" doc:id="0df82c5c-9d52-48a0-8461-15b3234a8b77" config-ref="Email_SMTP" fromAddress="gssarath99@gmail.com" subject="Critical Error in MuleSoft Flow">
+							<email:to-addresses >
+								<email:to-address value="saisarath.g@appistoki.com" />
+							</email:to-addresses>
+							<email:body >
+								<email:content ><![CDATA[#[%dw 2.0
+output text/plain
+&#45;&#45;-
+"Critical error in the MuleSoft flow:\n\n" ++
+"Error Type: " ++ (error.errorType as String default "Unknown") ++ "\n" ++
+"Error Message: " ++ (error.message as String default "No message available") ++ "\n" ++
+"Details: " ++ (error.detailedDescription as String default "N/A") ++ "\n\n" ++
+"Raw Payload:\n" ++ write(payload, "application/json") ++ "\n\n" ++
+"Flow Variables:\n" ++ write(vars, "application/json")&#93;&#93;&#93;></email:content>
+							</email:body>
+						</email:send>
+					</otherwise>
+				</choice> [STUDIO] -->
+				<!-- [STUDIO:"Logger"]<logger level="ERROR" doc:name="Logger" doc:id="811eb8a2-4072-4f50-a2e8-2ceb248ec229" message="Lead Creation Failed: #[error.errorType&#93;"/> [STUDIO] -->
+				<!-- [STUDIO:"Send"]<email:send doc:name="Send" doc:id="16618512-5cb5-4617-a1d6-f76d68281902" config-ref="Email_SMTP" fromAddress="gssarath99@gmail.com" subject="Lead Creation Failed: Manual Review is Required">
+					<email:to-addresses >
+						<email:to-address value="saisarath.g@appistoki.com" />
+					</email:to-addresses>
+					<email:body >
+						<email:content ><![CDATA[#[%dw 2.0
+output text/plain
+&#45;&#45;-
+"Lead Creation Failed due to " ++ (error.errorType as String default "Unknown Error") ++ "\n" ++
+"Error Message: " ++ (error.message as String default "No error message available") ++ "\n\n" ++
+"Raw Payload Data: \n" ++
+if (vars.RawPayload != null) 
+    (write((vars.RawPayload map (item) -> {
+  (item.name): item.values[0&#93;
+}) reduce ((acc, current) -> current ++ acc), "application/json"))
+else 
+    "No payload available"&#93;&#93;&#93;></email:content>
+					</email:body>
+				</email:send> [STUDIO] -->
+				<logger level="ERROR" doc:name="Logger" doc:id="81c124c7-37ca-4921-b5de-246ed89ac739" message='#[%dw 2.0&#10;output text/plain&#10;---&#10;&#10;                    "Lead Creation Failed " ++ "\n\n" ++&#10;                    "Error Description: " ++ (error.description as String default "No error description available") ++ "\n" ++&#10;                    "Cause: " ++ (error.cause as String default "No cause available") ++ "\n\n" ++&#10;                    "Raw Payload Data: \n" ++&#10;                    if ( vars.RawPayload.field_data != null ) (write((vars.RawPayload.field_data map (item) -&gt; {&#10;	(item.name): item.values[0]&#10;}) reduce ((acc, current) -&gt; current ++ acc), "application/json"))&#10;                    else &#10;                        "No payload available"]' />
+				<!-- [STUDIO:"Send1"]<email:send doc:name="Send1" doc:id="14b177a0-aa76-42bc-a305-b16ca91c9b7b" config-ref="Email_SMTP" fromAddress="gssarath99@gmail.com" subject="Lead Creation Failed: Manual Review is Required">
+					<email:to-addresses>
+						<email:to-address value="saisarath.g@appistoki.com" />
+					</email:to-addresses>
+					<email:body>
+						<email:content><![CDATA[#[%dw 2.0
+output text/plain
+&#45;&#45;-
+
+                    "Lead Creation Failed " ++ "\n\n" ++
+                    "Error Description: " ++ (error.description as String default "No error description available") ++ "\n" ++
+                    "Cause: " ++ (error.cause as String default "No cause available") ++ "\n\n" ++
+                    "Raw Payload Data: \n" ++
+                    if ( vars.RawPayload.field_data != null ) (write((vars.RawPayload.field_data map (item) -> {
+	(item.name): item.values[0&#93;
+}) reduce ((acc, current) -> current ++ acc), "application/json"))
+                    else 
+                        "No payload available"&#93;&#93;&#93;></email:content>
+					</email:body>
+				</email:send> [STUDIO] -->
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+	<sub-flow name="checkDuplicates" doc:id="6ce110ec-bfee-4500-b382-32ac1f242b5a" >
+		<salesforce:query doc:name="Query" doc:id="a1a74849-87d7-4dcd-8233-0ec3320857a9" config-ref="Salesforce_Config">
+			<salesforce:salesforce-query ><![CDATA[SELECT Id, Name, Phone, Email, LeadSource 
+FROM Lead 
+WHERE Phone =':phoneNumber' OR Email = ':email'
+]]></salesforce:salesforce-query>
+			<salesforce:parameters ><![CDATA[#[%dw 2.0
+output application/java
+var emailMatches = vars.Rawpayload.field_data filter ((item) -> item.name == "email")
+var phoneMatches = vars.Rawpayload.field_data filter ((item) -> item.name == "phone_number")
+var email = if (emailMatches != []) emailMatches[0].values[0] default null else null
+var phoneNumber = if (phoneMatches != []) phoneMatches[0].values[0] default null else null
+---
+{
+    email: email,
+    phoneNumber: phoneNumber
+}]]]></salesforce:parameters>
+		</salesforce:query>
+		<choice doc:name="Choice" doc:id="a23bfbf2-8ba8-4623-a8b1-fc9fc227aebe" >
+			<when expression="#[sizeOf(payload) &gt; 0]">
+				<raise-error doc:name="Raise error" doc:id="45d50b73-9904-4f83-87c7-900486bd2a40" type="INVALID_INFO:LEAD_EXISTS" description="Lead with this Email or Phone already exists."/>
+				<set-payload value='#["Lead already exists with this EmailId"]' doc:name="Set Payload" doc:id="577c3469-3a35-446b-bee9-4d3e8cd74c0d" />
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="Logger" doc:id="b6d66257-cd5b-4733-94a3-ca3e3a9d3ed6" message='#["continue"]'/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+</mule>

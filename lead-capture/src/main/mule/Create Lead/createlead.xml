@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce" xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd">
+	<sub-flow name="createlead" doc:id="e388772b-940f-4514-8373-a35de7826ae8" >
+		<salesforce:create type="Lead" doc:name="Create" doc:id="4be99142-bed1-404c-82eb-f1028f4b0cc2" config-ref="Salesforce_Config" headers='#[{"AssignmentRuleHeader": {"useDefaultRule": true}}]'/>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="7dcda0f5-6109-4029-acc4-883d6c2b0ce2" variableName="leadcreationresult"/>
+	</sub-flow>
+</mule>

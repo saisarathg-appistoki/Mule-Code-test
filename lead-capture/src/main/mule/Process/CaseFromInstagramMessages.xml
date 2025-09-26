@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<flow name="CaseFromInstagramMessagesFlow" doc:id="04775280-96c5-4e49-8ba7-bf845cefbab2" >
+		<http:listener doc:name="Listener" doc:id="29fdbc62-1e8c-4655-94fa-1b922182338b" config-ref="HTTP_Listener_config" path="/storeinstagramaccesstokens"/>
+		<set-variable value="#[%dw 2.0&#10;output application/java&#10;---&#10;Mule::p('instagram.pages') splitBy ',' map ((pageName) -&gt; {&#10;    name: pageName,&#10;    tokenKey: Mule::p('instagram.' ++ pageName ++ '.tokenKey'),&#10;    token: Mule::p('secure::instagram.' ++ pageName ++ '.token')&#10;})]" doc:name="Set Variable" doc:id="e071581d-9906-434e-b75c-92f3fc0301bd" variableName="pages"/>
+		<foreach doc:name="For Each" doc:id="6c8df886-cf94-4910-acb3-618c2a4af8c9" collection="#[vars.pages]">
+			<logger level="INFO" doc:name="Logger" doc:id="31fe3456-92bf-46a7-b00f-5119cacd4ea5" message="#['Storing token for page: ' ++ payload.name]"/>
+			<os:store doc:name="Store" doc:id="8ec7e2d3-2ce1-44c9-9da7-df65a8184aec" key="#[payload.tokenKey]">
+				<os:value ><![CDATA[#[payload.token]]]></os:value>
+			</os:store>
+		</foreach>
+	</flow>
+	<flow name="RefreshInstagramAccessTokens" doc:id="aec5d93b-6905-4436-bf75-41506b040e12" >
+		<scheduler doc:name="Scheduler" doc:id="ac4d0dec-0bc1-40f3-9718-dac464d2611c" >
+			<scheduling-strategy >
+				<fixed-frequency frequency="4320000" timeUnit="SECONDS" />
+			</scheduling-strategy>
+		</scheduler>
+		<set-variable value="#[%dw 2.0&#10;output application/java&#10;---&#10;Mule::p('instagram.pages') splitBy ',' map ((pageName) -&gt; {&#10;    name: pageName,&#10;    tokenKey: Mule::p('instagram.' ++ pageName ++ '.tokenKey'),&#10;    initialToken: Mule::p('secure::instagram.' ++ pageName ++ '.token')&#10;})]" doc:name="Set Variable" doc:id="86ee9ca7-f4c7-46b3-b96e-f5ec802747f4" variableName="pages"/>
+		<logger level="INFO" doc:name="Logger" doc:id="5d1bb614-c1b4-4eaa-a107-0d27c674593c" message="#[payload]"/>
+		<foreach doc:name="For Each" doc:id="b0155506-a940-4814-bc13-c6d99fe15ec3" collection="#[vars.pages]">
+			<logger level="INFO" doc:name="Logger" doc:id="3cf0b232-09b0-4dc8-a0dc-0443700bb62f" message="#['Refreshing token for page: ' ++ payload.name]" />
+			<set-variable value="#[payload]" doc:name="Set Variable" doc:id="57a8bc8e-ded1-4105-a6a1-452644f6db97" variableName="currentPage"/>
+			<os:retrieve doc:name="Retrieve" doc:id="32d34033-f0d8-477f-9cfc-d57f03fa8e2b" key="#[payload.tokenKey]" target="currentToken">
+			<os:default-value><![CDATA[#[payload.initialToken]]]></os:default-value>
+		</os:retrieve>
+			<http:request method="GET" doc:name="Request" doc:id="9af5bf50-407c-495f-8b14-167aba337b67" config-ref="InstagramGraphAPI" url="https://graph.instagram.com/refresh_access_token">
+			<http:query-params><![CDATA[#[output application/java
+---
+{
+	"grant_type" : "ig_refresh_token",
+	"access_token" : vars.currentToken
+}]]]></http:query-params>
+		</http:request>
+			<os:store doc:name="Store" doc:id="c855efd9-fbd9-4990-bbc6-ad9704539606" key="vars.currentPage.tokenKey" objectStore="Object_store">
+			<os:value><![CDATA[#[payload.access_token]]]></os:value>
+		</os:store>
+		</foreach>
+	</flow>
+	<flow name="ProcessInstagramMessagesForAllPagesFlow" doc:id="6903d1f1-d7db-4f75-83b0-dc79496d1a2a" >
+		<scheduler doc:name="Scheduler" doc:id="9bda3caa-d7de-4f51-a614-6dd3ee10eb63" >
+			<scheduling-strategy >
+				<fixed-frequency frequency="180" timeUnit="SECONDS"/>
+			</scheduling-strategy>
+		</scheduler>
+		<!-- [STUDIO:"Listener"]<http:listener doc:name="Listener" doc:id="2a8d4a41-f060-4206-9b66-cfece77fdd5e" config-ref="HTTP_Listener_config" path="/createcase"/> [STUDIO] -->
+		<flow-ref doc:name="getProjectAndUnit" doc:id="f0dfcc0a-c4b9-413f-9a39-cba095642b9f" name="projectUnitBuyerFlow" />
+		<set-variable value="#[%dw 2.0&#10;output application/java&#10;var displayNames = {&#10;  shangproperties                   : &quot;Shang Properties&quot;,&#10;  therisemakatiofficial             : &quot;The Rise Makati&quot;,&#10;  shangsummit                       : &quot;Shang Summit&quot;,&#10;  harayaresidences                  : &quot;Haraya Residences&quot;,&#10;  aureliaresidences                 : &quot;Aurelia Residences&quot;,&#10;  layabyshangpropertiesofficial     : &quot;Laya by Shang Properties&quot;,&#10;  shangresidencesatwackwack         : &quot;Shang Residences at Wack Wack&quot;,&#10;  shangbauhiniaresidences           : &quot;Shang Bauhinia Residences&quot;,&#10;  shanginternationalsales           : &quot;Shang International Sales&quot;&#10;}&#10;---&#10;Mule::p('instagram.pages') splitBy ',' map ((pageName) -&gt; {&#10;    name: displayNames[pageName] default pageName,&#10;    tokenKey: Mule::p('instagram.' ++ pageName ++ '.tokenKey'),&#10;    initialToken: Mule::p('secure::instagram.' ++ pageName ++ '.token')&#10;})]" doc:name="Set pages variable" doc:id="cc5395b9-78c4-49f7-a813-425e52a42b3a" variableName="pages"/>
+		<foreach doc:name="For Each" doc:id="af16ad3f-b922-4b9c-8b81-c3f37b9f6d08" collection="#[vars.pages]">
+			<logger level="INFO" doc:name="Logger" doc:id="094cb3e3-502e-475a-a6e0-e57336c7f220" message="#['Processing messages for page: ' ++ payload.name]"/>
+			<set-variable value="#[payload]" doc:name="Set Variable" doc:id="46d6e423-a319-463d-a185-1e7d5a3cf5b8" variableName="currentPage"/>
+			<os:retrieve doc:name="Retrieve" doc:id="dcb02ab0-0150-4016-9623-9d8b98a824ae" key="#[vars.currentPage.tokenKey]" target="currentToken">
+				<os:default-value ><![CDATA[#[vars.currentPage.initialToken]]]></os:default-value>
+			</os:retrieve>
+			<set-variable value="#[vars.currentToken]" doc:name="Set Variable" doc:id="63afd144-a72b-4804-bd4f-80ce80859786" variableName="instagramAccessToken"/>
+			<flow-ref doc:name="GetInstagramListOfConversations" doc:id="282ced51-d8b2-4271-9733-5acf65fd9830" name="GetInstagramListOfConversations"/>
+			<logger level="INFO" doc:name="Logger" doc:id="5bd176d1-631d-4adf-b13f-30032354160d" message="#['Finished processing for page: ' ++ vars.currentPage.name]"/>
+		</foreach>
+		<logger level="INFO" doc:name="Logger" doc:id="38565c3e-c485-4685-b254-e326156cffbb" message="#['All pages processed for Instagram messages.']"/>
+	</flow>
+</mule>

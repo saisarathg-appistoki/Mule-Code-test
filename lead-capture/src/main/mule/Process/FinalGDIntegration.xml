@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:google-sheets="http://www.mulesoft.org/schema/mule/google-sheets" xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:google-drive="http://www.mulesoft.org/schema/mule/google-drive" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/google-drive http://www.mulesoft.org/schema/mule/google-drive/current/mule-google-drive.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd
+http://www.mulesoft.org/schema/mule/google-sheets http://www.mulesoft.org/schema/mule/google-sheets/current/mule-google-sheets.xsd">
+	<flow name="FinalGDIntegrationFlow" doc:id="7c16053f-6226-4a7d-b208-47731eb1910e" >
+		<!-- [STUDIO:"Listener"]<http:listener doc:name="Listener" doc:id="55fbdbee-6f9c-462c-8e85-374b282202c2" config-ref="HTTP_Listener_config" path="/finalGD"/> [STUDIO] -->
+		<scheduler doc:name="Scheduler" doc:id="dae48e27-4ac1-4e00-a27a-9e84c8c1c2b3" >
+			<scheduling-strategy >
+				<fixed-frequency frequency="600000"/>
+			</scheduling-strategy>
+		</scheduler>
+		<logger level="INFO" doc:name="Logger" doc:id="f8d1a980-4ec9-4193-bde6-9913e3daabc5" message='#["Google Drive Integration Process Started."]'/>
+		<flow-ref doc:name="FinalGD-GetLeadCaptureFolderId" doc:id="bdaef00f-e7f2-4239-a303-9cca59d0c6c9" name="FinalGD-GetLeadCaptureFolderId"/>
+		<flow-ref doc:name="FinalGD-GoogleDriveListener" doc:id="30ed255a-a713-4486-a687-b56fa517249e" name="FinalGD-GoogleDriveListener"/>
+		<ee:transform doc:name="Transform Message" doc:id="ffec9124-874f-401e-b0ea-bf80330a0763" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/java
+---
+"Files in Lead Capture folder are processed."]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="57b61507-4f8e-46d0-99a0-e2726f3f2a3d" message='#["Files in Lead Capture folder are processed."]'/>
+	</flow>
+	<sub-flow name="FinalGD-GetLeadCaptureFolderId" doc:id="5a2eb1a2-0350-481c-86d8-ff2e158bc7c7" >
+		<google-drive:get-files doc:name="Drive files list" doc:id="36c95725-f746-44a5-b9c4-f99a77ac75ff" config-ref="Google_Drive_Connector_Config" q="#[&quot;name = 'Lead Capture' and mimeType = 'application/vnd.google-apps.folder'&quot;]"/>
+		<choice doc:name="Choice" doc:id="c44055ff-6737-4223-ac65-751b391c1417" >
+			<when expression='#[payload.value.id != ""]'>
+				<set-variable value="#[payload[0].id]" doc:name="Set Variable" doc:id="b2a4da31-7449-46a8-bbc2-5a7985a56a29" variableName="leadCaptureFolderId"/>
+			</when>
+			<otherwise >
+				<logger level="ERROR" doc:name="Logger" doc:id="38ebee5a-43e1-4320-a47f-65ce8505656e" message='#["Lead Capture folder not found!"]'/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="FinalGD-GoogleDriveListener" doc:id="378da11c-4d58-49b5-8814-1a0f1b585a44" >
+		<ee:transform doc:name="Transform Message" doc:id="d43a1f43-e102-4b6c-860d-c56ca8c2ade2" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/java
+---
+"'" ++ vars.LeadCaptureFolderId ++ "' in parents"]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<google-drive:get-files doc:name="Drive files list" doc:id="48821419-6fd0-431e-8d47-1a6d720196fa" config-ref="Google_Drive_Connector_Config" q="#[payload]" fields="files(id,name,createdTime,modifiedTime,mimeType)"/>
+		<ee:transform doc:name="Transform Message" doc:id="ac59529c-b408-4a0b-abc5-2f5d3de90560" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var nowTime = now()
+var tenMinutesAgo = nowTime - |PT10M|
+---
+payload filter (item) -> 
+  ((item.createdTime as DateTime > tenMinutesAgo) or 
+   (item.modifiedTime as DateTime > tenMinutesAgo))]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="8b70aafb-ed13-448a-b0e4-b5a0777e3bd6" message='#[payload default "No files"]'/>
+		<foreach doc:name="For Each" doc:id="076c7b0e-e7d7-4860-9820-c370f9605ef5" collection="#[payload]">
+			<set-variable value="#[payload.name]" doc:name="Set Variable" doc:id="037e5c7a-3c69-429c-aec8-a464c8fd37c2" variableName="fileName"/>
+			<flow-ref doc:name="FinalGD-processfile" doc:id="bc0299d2-9889-4297-bd83-dee74d5b206e" name="FinalGD-processfile"/>
+		</foreach>
+	</sub-flow>
+	<sub-flow name="FinalGD-processfile" doc:id="0690d88c-f4ad-4398-8792-b05b48012364" >
+		<choice doc:name="Choice" doc:id="85406449-02f1-458c-b6e1-8027507683ed" >
+			<when expression="#[payload.mimeType == 'text/csv']">
+				<flow-ref doc:name="FinalGD-GetFilesbyId" doc:id="764d7ebb-3e26-4e38-8b8d-bca0df075860" name="FinalGD-GetFilesbyId"/>
+				<flow-ref doc:name="FinalGD-parsecsv" doc:id="cd3db645-0cc8-40a3-aa2f-d539190b0ef2" name="FinalGD-parsecsv"/>
+			</when>
+			<when expression="#[payload.mimeType == 'application/vnd.google-apps.spreadsheet']">
+				<google-sheets:get-spreadsheets-values-by-spreadsheet-id-range doc:name="Get Spreadsheets Values" doc:id="4b81d977-5e9b-41e5-b5fe-1b10cb445333" config-ref="Google_Sheets_Config" spreadsheetId="#[payload.id]" range="Sheet1"/>
+				<ee:transform doc:name="Transform Message" doc:id="c965c41a-f8ea-41bb-9734-c9f8e0067b10">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload.values[1 to -1] map (row, rowIndex) -> 
+  (payload.values[0] zip row) reduce ((item, acc = {}) -> 
+    acc ++ {
+      (item[0]): item[1]
+    }
+  )]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<flow-ref doc:name="FinalGD-parsecsv" doc:id="8fd5d06a-e49a-482d-bbc3-1a19ad3fbaa6" name="FinalGD-parsecsv" />
+			</when>
+			<when expression="#[payload.mimeType == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']">
+				<flow-ref doc:name="FinalGD-GetFilesbyId" doc:id="5270dd9e-4134-461b-b0d1-8d04f60399a5" name="FinalGD-GetFilesbyId" />
+				<ee:transform doc:name="Transform Message" doc:id="1d3a9b99-4d82-4a27-8ca8-c9eecd5d46cb" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+(payload pluck (value, key) -> value)[0]
+]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<flow-ref doc:name="FinalGD-parsecsv" doc:id="2598e380-e819-4f35-b9ad-554fd514f1d8" name="FinalGD-parsecsv" />
+			</when>
+		</choice>
+	</sub-flow>
+	<sub-flow name="FinalGD-parsecsv" doc:id="ff842387-0af7-4d74-a072-95feaa5d0e73" >
+		<ee:transform doc:name="Transform Message" doc:id="58087427-f96b-4ed6-b3cf-38eb99cf8607" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload map ((item) ->
+   {
+	"FirstName": (item.Name splitBy " ")[0],
+	"LastName": (item.Name splitBy " ")[1 to -1] joinBy " " default "N/A",
+	"Phone": item."Primary Number",
+	"MobilePhone": item."Secondary Number",
+	"Email": item.Email,
+	"Company": item.Name,
+	"Hotel_Type__c" : item."Property Type",
+	"No_of_Bedrooms__c" : item."No. Bedroom" default " ",
+	"Country__c" : item.country default "Philippines",
+//    "Representative_s_First_Name__c": "N/A",
+//    "Representative_s_Last_Name__c": "N/A",
+//    "Position_Designation__c": "N/A",
+//    "R_Mobile_No__c": "0000000000",
+//    "R_Date_of_Birth__c": "2000-01-01" as Date {format: "yyyy-MM-dd"},
+//    "R_E_mail_Address__c": "na@example.com",
+	"LeadSource": "Google Drive Extract" ++ "-" ++ vars.fileName,
+	"MulesoftLeadSource__c" :  "Google Drive Extract" ++ "-" ++ vars.fileName
+})]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="Transform Message1" doc:id="7c495c23-9b0e-4db7-8fb4-fe808c6f559a" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload filter ((item, index) -> item.FirstName != "" and item.Email != "")]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="Transform Message" doc:id="1a6e0989-726b-463a-af59-d870ed7ecffb" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload distinctBy (item) -> (item.Email default "") ++ (item.Phone default "")]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="checkDuplicateBatch" doc:id="0d694a2c-d650-4f79-8c25-724a29109964" name="checkDuplicateBatch"/>
+		<logger level="INFO" doc:name="Logger" doc:id="ca03009b-a14c-44a9-b4f9-1304fe9539ae" message="#[payload]" />
+		<foreach doc:name="For Each" doc:id="521983d2-c934-4800-b77a-41b10405c8bf" collection="#[payload]" batchSize="150">
+			<ee:transform doc:name="Transform Message" doc:id="3360e0f4-fe64-435b-8b16-6e89cb62378b" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/java
+---
+payload map ((item, index) -> item ++ { "Representative_s_First_Name__c": "N/A",
+    "Representative_s_Last_Name__c": "N/A",
+    "Position_Designation__c": "N/A",
+    "R_Mobile_No__c": "0000000000",
+    "R_Date_of_Birth__c": "2000-01-01" as Date {format: "yyyy-MM-dd"},
+    "R_E_mail_Address__c": "na@example.com"})]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<logger level="INFO" doc:name="Logger" doc:id="6fbe6187-db70-465d-bfb1-f48b88b79a66" message="#[payload]"/>
+			<flow-ref doc:name="Flow Reference" doc:id="5e2b76bf-1249-414f-a801-b6faabae2626" name="createlead"/>
+		</foreach>
+		<!-- [STUDIO:"Transform Message2"]<ee:transform doc:name="Transform Message2" doc:id="78e30da5-7c9d-4e8e-b35d-30bcf8d08d48" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/csv
+&#45;&#45;-
+payload&#93;&#93;></ee:set-payload>
+			</ee:message>
+		</ee:transform> [STUDIO] -->
+		<!-- [STUDIO:"Create job bulk api v "]<salesforce:create-job-bulk-api-v2 objectType="Lead" operation="insert" doc:name="Create job bulk api v " doc:id="1af227ee-c0c6-4a87-ad07-00abc26a12df" config-ref="Salesforce_Config" lineEnding="CRLF" /> [STUDIO] -->
+		<logger level="INFO" doc:name="Logger" doc:id="968b5c5a-42e9-432c-9dbd-bd3890fcd00b" message="#[payload]"/>
+	</sub-flow>
+	<sub-flow name="FinalGD-GetFilesbyId" doc:id="b76f590a-8dfd-4b22-b856-3c3055e3d602" >
+		<google-drive:get-files-by-file-id doc:name="Get files by file id" doc:id="f1af3b9a-4e24-4e5e-a6e7-f717888c4691" config-ref="Google_Drive_Connector_Config" fileId="#[payload.id]" alt="MEDIA" fields="content" />
+	</sub-flow>
+	<sub-flow name="checkDuplicateBatch" doc:id="320df188-25bd-4732-a8fc-ad2eb3dce5e9" >
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="343d9651-97d5-480b-b918-6a85cd036018" variableName="originalPayload" />
+		<set-variable value="#[%dw 2.0&#10;output application/json&#10;var emails = payload filter ((lead) -&gt; lead.Email != null and lead.Email != &quot;&quot;) map ((lead) -&gt; &quot;'&quot; ++ lead.Email ++ &quot;'&quot;)&#10;var phones = payload filter ((lead) -&gt; lead.Phone != null and lead.Phone != &quot;&quot;) map ((lead) -&gt; &quot;'&quot; ++ lead.Phone ++ &quot;'&quot;)&#10;var emailQuery = if (sizeOf(emails) &gt; 0) &quot;Email IN (&quot; ++ (emails joinBy &quot;, &quot;) ++ &quot;)&quot; else null&#10;var phoneQuery = if (sizeOf(phones) &gt; 0) &quot;Phone IN (&quot; ++ (phones joinBy &quot;, &quot;) ++ &quot;)&quot; else null&#10;var finalQuery = if (emailQuery != null and phoneQuery != null) emailQuery ++ &quot; OR &quot; ++ phoneQuery &#10;                 else if (emailQuery != null) emailQuery &#10;                 else if (phoneQuery != null) phoneQuery &#10;                 else &quot;&quot;&#10;---&#10;{&#10;    query: if (finalQuery != &quot;&quot;) &quot;SELECT Id, Email, Phone FROM Lead WHERE &quot; ++ finalQuery else &quot;&quot;&#10;}]" doc:name="Set Variable1" doc:id="2ba713ea-facd-473f-b7a0-acb0f9a898cb" variableName="Query" />
+		<logger level="INFO" doc:name="Logger" doc:id="0f5b5dec-cec5-4794-82a3-2543af8faaf3" message="#[vars.Query]" />
+		<foreach doc:name="For Each" doc:id="a8a5e458-94c8-4b49-8afb-8a89b4a996d8" collection="#[payload]" batchSize="200" >
+			<salesforce:query doc:name="Query" doc:id="de15a5e9-d08c-49f9-82c4-9b704cf0100f" config-ref="Salesforce_Config" >
+				<salesforce:salesforce-query ><![CDATA[#[vars.Query.query]]]></salesforce:salesforce-query>
+			</salesforce:query>
+			<set-variable value="#[(vars.existingLeads default []) ++ payload]" doc:name="Set Variable" doc:id="beb8d73e-67ed-47bf-925d-d2c98133273e" variableName="existingLeads" />
+		</foreach>
+		<ee:transform doc:name="Transform Message" doc:id="7e917d22-68ce-4eb9-bf20-d3b70725c260" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var salesforceLeads = vars.existingLeads
+var nonDuplicateLeads = vars.originalPayload filter ((lead) ->
+    not ((salesforceLeads map ((sLead) ->
+        sLead.Email == lead.Email or sLead.Phone == lead.Phone
+    )) contains true)
+)
+---
+nonDuplicateLeads
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+</mule>

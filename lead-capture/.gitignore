@@ -1,0 +1,101 @@
+# =====================================
+# MuleSoft Build Outputs
+# =====================================
+target/
+.mule/
+bin/
+build/
+dist/
+*.log
+*.tmp
+*.bak
+
+# =====================================
+# IDE Files
+# =====================================
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Eclipse / Anypoint Studio
+.project
+.classpath
+.settings/
+.metadata/
+.studio/
+
+# Visual Studio Code
+.vscode/
+
+# =====================================
+# Security - JSON Credentials Only
+# =====================================
+# Block service account and credential JSON files
+*.json
+*credentials*.json
+*service-account*.json
+*-key.json
+
+# Block other sensitive files
+*.key
+*.pem
+*.p12
+*.jks
+secrets/
+credentials/
+
+# =====================================
+# ALLOW Properties Files (Encrypted)
+# =====================================
+# Properties files are ALLOWED (since they're encrypted)
+!*.properties
+!application*.properties
+!secure.properties
+
+# But block any unencrypted environment files
+.env
+.env.*
+
+# =====================================
+# Operating System Files
+# =====================================
+# Windows
+Thumbs.db
+*.stackdump
+[Dd]esktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+
+# Linux
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+
+# =====================================
+# Maven
+# =====================================
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+release.properties
+dependency-reduced-pom.xml
+
+# =====================================
+# Temporary Files
+# =====================================
+*.tmp
+*.temp
+*.cache
+*.swp
+*.swo
+*~

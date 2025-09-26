@@ -1,0 +1,394 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:os="http://www.mulesoft.org/schema/mule/os" xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+	<flow name="RefreshLinkedInAccessToken" doc:id="426d375e-3a66-4c26-b46c-6f66c7e53368">
+		<scheduler doc:name="Scheduler" doc:id="0c60e0de-97a4-471f-9f3c-4f96493b4234">
+			<scheduling-strategy>
+				<fixed-frequency frequency="5100000" timeUnit="SECONDS" />
+			</scheduling-strategy>
+		</scheduler>
+		<!-- [STUDIO:"Listener"]<http:listener doc:name="Listener" doc:id="0c56edef-8b87-408c-9c9a-eeccfecabe68" config-ref="HTTP_Listener_config" path="/linkedinaccesstoken"/> [STUDIO] -->
+		<logger level="INFO" doc:name="Logger" doc:id="02a2f63f-855e-4a08-b964-19f08bbb1067" message='#["Instagram Access Token getting refreshed."]' />
+		<os:retrieve doc:name="Retrieve" doc:id="01bd023d-f62b-4a97-83c3-f883f91a9e74" key="linkedInRefreshToken" objectStore="Object_store" target="storedRefreshToken">
+			<os:default-value><![CDATA[${secure::LinkedInRefreshToken.DefaultValue}]]></os:default-value>
+		</os:retrieve>
+		<logger level="INFO" doc:name="Logger" doc:id="130f5754-ab6b-445e-9f69-1e4db1f83d97" message="#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;  &quot;grant_type&quot;: &quot;refresh_token&quot;,&#10;  &quot;refresh_token&quot;: vars.storedRefreshToken,&#10;  &quot;client_id&quot;: Mule::p('secure::LinkedIn.ClientId'),&#10;  &quot;client_secret&quot;: Mule::p('secure::LinkedIn.ClientSecret')&#10;  &#10; }]"/>
+		<http:request method="POST" doc:name="Request" doc:id="e2f91dfe-c404-4c2e-bc3d-fbfdd62bc647" config-ref="LinkedIn.com" url="https://www.linkedin.com/oauth/v2/accessToken">
+			<http:body ><![CDATA[#[%dw 2.0
+output application/x-www-form-urlencoded
+---
+{
+  "grant_type": "refresh_token",
+  "refresh_token": vars.storedRefreshToken,
+  "client_id":Mule::p('secure::LinkedIn.ClientId'),
+  "client_secret": Mule::p('secure::LinkedIn.ClientSecret')
+  
+ }]]]></http:body>
+		</http:request>
+		<os:store doc:name="Store" doc:id="0551334e-84a2-4eec-aea3-1819a5233315" key="linkedInAccessToken" objectStore="Object_store">
+			<os:value><![CDATA[#[payload.access_token]]]></os:value>
+		</os:store>
+		<choice doc:name="Choice" doc:id="ce76e9d2-48c4-45ff-ad4c-a7b066922ad0" >
+			<when expression="#[payload.refresh_token != null]">
+				<os:store doc:name="Store" doc:id="41feb1fc-7b90-48e7-a6e5-16354b464c4a" key="linkedInRefreshToken">
+					<os:value ><![CDATA[#[payload.refresh_token]]]></os:value>
+				</os:store>
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="Logger" doc:id="0718ab47-7888-4666-afbb-2242bc04186c" message='#["Refresh Token is Null."]'/>
+			</otherwise>
+		</choice>
+	</flow>
+	<flow name="CaseCreationFromLinkedInMessageFlow" doc:id="222a77ba-7cd8-402c-b6ab-bf68379a5dcc" >
+		<!-- [STUDIO:"Listener"]<http:listener doc:name="Listener" doc:id="0be8efc4-9adb-413f-9f6a-318f8550ed90" config-ref="HTTP_Listener_config" path="/CreateCaseFromLinkedInMessage"/> [STUDIO] -->
+		<scheduler doc:name="Scheduler" doc:id="c62dfe09-c8c4-4afd-92f9-34ac45920a8b" >
+			<scheduling-strategy >
+				<fixed-frequency frequency="180000"/>
+			</scheduling-strategy>
+		</scheduler>
+		<logger level="INFO" doc:name="Logger" doc:id="3be22616-287c-4ac7-a23e-26f0ab793b4a" message='"LinkedIn Case Creation Started."'/>
+		<!-- [STUDIO:"LinkedInAccessToken"]<set-variable value="AQW_AWzL5QG8_sEiCtjPxcoSouR19unbqQC5yJryWHKaBxrwdeudyb1tqJ3qVyXVhOpR1HTsXasFLvR5qAhuacP9N0fojNQzgNe8JD7VkdKZcTIppDdw8ilSdNnUd_O6e7wWVk_-sx-eLrb-wNMcHWgxDy4RrwzUrX-AAgUXawp3hG3wpj7PnC1lkhZrh4t-kg9X37VsJfHMWQb1S7N37kNdpzm5a6FjEcrKWthf8_gCR_t8PcnqZRhgYhANlcCY9VF39Z8EL_mjFMPvBuBe0vOqPHQPk7RN2L9hzPFn_pllD9FZuzESVY7NS5DxM8vpoTHM6D-nRUof9g5GXfsUPqF4HVAsMw" doc:name="LinkedInAccessToken" doc:id="0737e16f-3f73-46bc-9e4a-17aa7ce0eb42" variableName="LinkedInAccessToken"/> [STUDIO] -->
+		<os:retrieve doc:name="Retrieve" doc:id="38d40b1d-1c40-4df2-892b-6011f03cd792" key="linkedInAccessToken" objectStore="Object_store" target="linkedInAccessToken" targetValue='#["Bearer " ++ payload as String]'>
+			<os:default-value ><![CDATA[${secure::LinkedInAccessToken.DefaultValue}]]></os:default-value>
+		</os:retrieve>
+		<flow-ref doc:name="GetLinkedInMessagingThreads" doc:id="7eac2552-d326-4328-b639-2f4c7f830a4e" name="GetLinkedInMessagingThreads"/>
+		<ee:transform doc:name="Transform Message" doc:id="6cb75c1b-d7bd-4d38-a66e-0ef243e84a24" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload ]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="147c5961-b3fd-413d-9cb1-5a9134406c0f" message='#["LinkedIn Messages Processed."]'/>
+	</flow>
+	<sub-flow name="GetLinkedInMessagingThreads" doc:id="b66e0cd9-4401-4c02-85f1-492621c6d133" >
+		<http:request method="GET" doc:name="Request" doc:id="e2070887-c015-4b2f-a15a-98cd52ffa531" config-ref="api.linkedin.com" url="https://api.linkedin.com/rest/dmaPageMessagingThreads?q=pageMailboxOwner&amp;organizationalPageUrn=urn%3Ali%3AorganizationalPage%3A82781746&amp;locale=(country:US,language:en)">
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"X-Restli-Protocol-Version" : "2.0.0",
+	"Authorization" : vars.linkedInAccessToken as String,
+	"Linkedin-Version" : "202411"
+}]]]></http:headers>
+		</http:request>
+		<ee:transform doc:name="Transform Message" doc:id="ca509448-a5fd-4d75-b8d7-74c83e2b76d6" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="Filter Payload" doc:id="543a47fb-6458-43aa-a760-27cd72549e47" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var nowEpoch = now() as Number {unit: "milliseconds"}
+---
+payload.elements filter (msg) ->
+  msg.lastActivityAt >= (nowEpoch - 3 * 60 * 1000)
+
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<foreach doc:name="For Each" doc:id="c638846c-0cd4-440a-9617-f208a2d1a7b2" collection="#[payload]">
+			<ee:transform doc:name="Transform Message" doc:id="151d0a99-820e-414d-9569-d0ec6d8f2f8f" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var urn = payload.id replace ":" with "%3A"
+---
+
+"https://api.linkedin.com/rest/dmaPageMessagingMessages?q=thread&sort=DESCENDING&organizationalPage=urn%3Ali%3AorganizationalPage%3A82781746&thread="++ urn ++"&start=0&count=100&fields=content,id,attachments,organizationalPage,deliveredAt,lastEditedAt,author,actor"]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<flow-ref doc:name="GetLinkedInMessagingMessages" doc:id="ab066bac-c33f-4bb6-ba61-fa05b6a3db1a" name="GetLinkedInMessagingMessages" />
+		</foreach>
+		<logger level="INFO" doc:name="Logger" doc:id="7a2a10de-6d06-49b0-a697-fc741066a0f7" message="#[payload]"/>
+	</sub-flow>
+	<sub-flow name="GetLinkedInMessagingMessages" doc:id="d286757b-8a2e-4a4d-8cc1-7afe829c0eb8" >
+		<http:request method="GET" doc:name="Request" doc:id="fb7c5c37-da5b-42b0-8dc8-538a22e8665d" config-ref="api.linkedin.com" url="#[payload]">
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"X-Restli-Protocol-Version" : "2.0.0",
+	"Authorization" : vars.linkedInAccessToken as String,
+	"Linkedin-Version" : "202411"
+}]]]></http:headers>
+		</http:request>
+		<ee:transform doc:name="Transform Message" doc:id="41d31269-82ca-46f1-a296-b3b4def17ed6" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="Transform Message" doc:id="1c53e2bc-de9e-4703-a088-9d4ed891b588" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var nowEpoch = now() as Number {unit: "milliseconds"}
+---
+payload.elements filter (msg) ->
+  msg.deliveredAt >= (nowEpoch - 3 * 60 * 1000)
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="Transform Message" doc:id="94b15ce5-3a1c-4892-82e1-598fc784285c" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var message = payload map ((item) -> item.content.content.body)
+var finalMessage = (message[(sizeOf(message)) -1 to 0] joinBy  ',' replace '\n' with '') replace ',' with '.'
+---
+{
+    "message" : finalMessage,
+    "payload" : payload
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="be40cb50-29c2-481f-bcab-84ab97a06937">
+				<when expression="#[payload.payload[0].actor? or payload.payload[0].author?]">
+					<logger level="INFO" doc:name="Logger" doc:id="9236160b-a470-4cb9-99a0-fffab5823f8f" message="#[payload]" />
+					<set-variable value='#[{&#10;	"message" : payload.message&#10;}]' doc:name="Set Variable" doc:id="63c5d046-52a5-459c-8982-3830d702aafd" variableName="Message"/>
+				<ee:transform doc:name="Transform Message" doc:id="2b7e3a67-89d3-4276-99ee-bad5a9d10395">
+						<ee:message>
+							<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var personId = (payload.payload[0].actor splitBy  ":") [-1]
+---
+"https://api.linkedin.com/rest/dmaPeople/(id:"++ personId ++")?fields=id,firstName,lastName,maidenName,localizedFirstName,localizedLastName,localizedMaidenName,vanityName,headline,localizedHeadline,profilePicture"]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+				<flow-ref doc:name="GetLinkedInMemberProfile" doc:id="7f65bcd0-fd20-4159-9183-7867d7cf0361" name="GetLinkedInMemberProfile" />
+				<ee:transform doc:name="Transform Message" doc:id="22193abd-ed32-4888-9536-7f1389614d8a" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+vars.Message ++ payload]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<flow-ref doc:name="CheckForCaseCreation" doc:id="b2484743-42e1-43e9-bf65-5767534ac44f" name="CheckForCaseCreation" />
+				</when>
+				<otherwise>
+					<logger level="INFO" doc:name="Logger" doc:id="e60ddf76-9208-4dc9-9986-7c82e4ba3a5c" message="#[payload]" />
+				<ee:transform doc:name="Transform Message" doc:id="e5460ea0-393f-4580-81ad-bad963290615" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "message" : payload.message
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<flow-ref doc:name="CheckForCaseCreation" doc:id="b9504538-e3ac-4ed3-bf43-32749a7a639b" name="CheckForCaseCreation" />
+				</otherwise>
+			</choice>
+		<logger level="INFO" doc:name="Logger" doc:id="76b4fa58-cbc6-427c-87d3-f3f89dd6dcc5" message="#[payload]" />
+	</sub-flow>
+	<sub-flow name="GetLinkedInMemberProfile" doc:id="20980954-7f6c-4d79-bc10-8aa0f74eb738" >
+		<http:request method="GET" doc:name="Request" doc:id="bbad8ab1-ce0c-402d-ac86-bfaadf320b25" config-ref="api.linkedin.com" url="#[payload]">
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"X-Restli-Protocol-Version" : "2.0.0",
+	"Authorization" : vars.linkedInAccessToken as String,
+	"Linkedin-Version" : "202411"
+}]]]></http:headers>
+		</http:request>
+		<ee:transform doc:name="Transform Message" doc:id="9f2c0db7-178f-4369-9b9c-7ec08f4b7c63" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="Transform Message" doc:id="981451da-8705-40c5-b70a-44f4bd1816a5" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+ "FirstName" : payload.firstName.localized.en_US,
+ "LastName" : payload.lastName.localized.en_US,
+ "LinkedInProfile" : "https://www.linkedin.com/in/" ++   payload.vanityName ++ "/"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="f72de4e3-6d55-45d6-9a28-f4315710bd99" message="#[payload]" />
+	</sub-flow>
+	<sub-flow name="CheckForCaseCreation" doc:id="e5ba3076-475d-4a38-ac08-a6002879296f" >
+		<logger level="INFO" doc:name="Logger" doc:id="da54e99c-bff1-4a54-99a2-459b78a6a9de" message="#[%dw 2.0&#10; output application/json&#10; ---&#10; {&#10; 	&quot;keywords&quot; :  (Mule::p('case.keywords')) splitBy &quot;,&quot;&#10; }]" />
+		<choice doc:name="Choice" doc:id="7b04ee5f-c4a3-4784-98d3-ef33279bebe3" >
+			<when expression="#[%dw 2.0&#10;output application/java&#10;var keywords= (Mule::p('case.keywords')) splitBy &quot;,&quot;&#10;---&#10;keywords map ((item, index) -&gt; (lower(payload.message) contains lower(trim(item)))) contains  true&#10;//  (lower(payload.message) contains &quot;interested in&quot;) or&#10;//  (lower(payload.message) contains &quot;looking for&quot;) or&#10;//  (lower(payload.message) contains &quot;project&quot;) or&#10;//  (lower(payload.message) contains &quot;property&quot;) or&#10;//  (lower(payload.message) contains &quot;details of&quot;) or&#10;//  (lower(payload.message) contains &quot;price&quot;) or&#10;//  (lower(payload.message) contains &quot;cost&quot;) or&#10;//  (lower(payload.message) contains &quot;rate&quot;) or&#10;//  (lower(payload.message) contains &quot;loan&quot;) or&#10;//  (lower(payload.message) contains &quot;emi&quot;) or&#10;//  (lower(payload.message) contains &quot;installment&quot;) or&#10;//  (lower(payload.message) contains &quot;visit&quot;) or&#10;//  (lower(payload.message) contains &quot;site visit&quot;) or&#10;//  (lower(payload.message) contains &quot;schedule tour&quot;) or&#10;//  (lower(payload.message) contains &quot;show flat&quot;) or&#10;//  (lower(payload.message) contains &quot;appointment&quot;) or&#10;//  (lower(payload.message) contains &quot;brochure&quot;) or&#10;//  (lower(payload.message) contains &quot;floor plan&quot;) or&#10;//  (lower(payload.message) contains &quot;layout&quot;) or&#10;//  (lower(payload.message) contains &quot;quotation&quot;) or&#10;//  (lower(payload.message) contains &quot;master plan&quot;) or&#10;//  (lower(payload.message) contains &quot;follow up&quot;) or&#10;//  (lower(payload.message) contains &quot;no response&quot;) or&#10;//  (lower(payload.message) contains &quot;called before&quot;) or&#10;//  (lower(payload.message) contains &quot;filled form&quot;) or&#10;//  (lower(payload.message) contains &quot;no one called&quot;) or&#10;//  (lower(payload.message) contains &quot;complaint&quot;) or&#10;//  (lower(payload.message) contains &quot;issue&quot;) or&#10;//  (lower(payload.message) contains &quot;not working&quot;) or&#10;//  (lower(payload.message) contains &quot;problem&quot;) or&#10;//  (lower(payload.message) contains &quot;unhappy&quot;) or&#10;//  (lower(payload.message) contains &quot;angry&quot;) or &#10;//  (lower(payload.message) contains &quot;project&quot;) or&#10;//(lower(payload.message) contains &quot;property&quot;) or&#10;//(lower(payload.message) contains &quot;properties&quot;) or&#10;//(lower(payload.message) contains &quot;details&quot;) or&#10;//(lower(payload.message) contains &quot;price&quot;) or&#10;//(lower(payload.message) contains &quot;pricing&quot;) or&#10;//(lower(payload.message) contains &quot;cost&quot;) or&#10;//(lower(payload.message) contains &quot;rate&quot;) or&#10;//(lower(payload.message) contains &quot;loan&quot;) or&#10;//(lower(payload.message) contains &quot;installment&quot;) or&#10;//(lower(payload.message) contains &quot;visit&quot;) or&#10;//(lower(payload.message) contains &quot;site visit&quot;) or&#10;//(lower(payload.message) contains &quot;schedule tour&quot;) or&#10;//(lower(payload.message) contains &quot;show flat&quot;) or&#10;//(lower(payload.message) contains &quot;appointment&quot;) or&#10;//(lower(payload.message) contains &quot;brochure&quot;) or&#10;//(lower(payload.message) contains &quot;floor plan&quot;) or&#10;//(lower(payload.message) contains &quot;layout&quot;) or&#10;//(lower(payload.message) contains &quot;quotation&quot;) or&#10;//(lower(payload.message) contains &quot;master plan&quot;) or&#10;//(lower(payload.message) contains &quot;follow up&quot;) or&#10;//(lower(payload.message) contains &quot;no response&quot;) or&#10;//(lower(payload.message) contains &quot;called before&quot;) or&#10;//(lower(payload.message) contains &quot;filled form&quot;) or&#10;//(lower(payload.message) contains &quot;no one called&quot;) or&#10;//(lower(payload.message) contains &quot;complaint&quot;) or&#10;//(lower(payload.message) contains &quot;issue&quot;) or&#10;//(lower(payload.message) contains &quot;not working&quot;) or&#10;//(lower(payload.message) contains &quot;problem&quot;) or&#10;//(lower(payload.message) contains &quot;unhappy&quot;) or&#10;//(lower(payload.message) contains &quot;angry&quot;) or&#10;//(lower(payload.message) contains &quot;preselling&quot;) or&#10;//(lower(payload.message) contains &quot;pre-selling&quot;) or&#10;//(lower(payload.message) contains &quot;developments&quot;) or&#10;//(lower(payload.message) contains &quot;interested&quot;) or&#10;//(lower(payload.message) contains &quot;condo&quot;) or&#10;//(lower(payload.message) contains &quot;condominium&quot;) or&#10;//(lower(payload.message) contains &quot;buy&quot;) or&#10;//(lower(payload.message) contains &quot;lease&quot;) or&#10;//(lower(payload.message) contains &quot;invest&quot;) or&#10;//(lower(payload.message) contains &quot;purchase&quot;) or&#10;//(lower(payload.message) contains &quot;showroom&quot;) or&#10;//(lower(payload.message) contains &quot;show suite&quot;) or&#10;//(lower(payload.message) contains &quot;inquire&quot;) or&#10;//(lower(payload.message) contains &quot;unit&quot;) or&#10;//(lower(payload.message) contains &quot;loft&quot;) or&#10;//(lower(payload.message) contains &quot;studio&quot;) or&#10;//(lower(payload.message) contains &quot;model unit&quot;) or&#10;//(lower(payload.message) contains &quot;penthouse&quot;) or&#10;//(lower(payload.message) contains &quot;realty&quot;) or&#10;//(lower(payload.message) contains &quot;real estate&quot;) or&#10;//(lower(payload.message) contains &quot;looking for&quot;) or&#10;//(lower(payload.message) contains &quot;searching&quot;) or&#10;//(lower(payload.message) contains &quot;planning to buy&quot;) or&#10;//(lower(payload.message) contains &quot;want to own&quot;) or&#10;//(lower(payload.message) contains &quot;interested in&quot;) or&#10;//(lower(payload.message) contains &quot;checking&quot;) or&#10;//(lower(payload.message) contains &quot;ask about&quot;) or&#10;//(lower(payload.message) contains &quot;request info&quot;) or&#10;//(lower(payload.message) contains &quot;would like to know&quot;) or&#10;//(lower(payload.message) contains &quot;can I see&quot;) or&#10;//(lower(payload.message) contains &quot;how much&quot;) or&#10;//(lower(payload.message) contains &quot;details about&quot;) or&#10;//(lower(payload.message) contains &quot;availability&quot;) or&#10;//(lower(payload.message) contains &quot;is this available&quot;) or&#10;//(lower(payload.message) contains &quot;reserve&quot;) or&#10;//(lower(payload.message) contains &quot;reservation&quot;) or&#10;//(lower(payload.message) contains &quot;book&quot;) or&#10;//(lower(payload.message) contains &quot;down payment&quot;) or&#10;//(lower(payload.message) contains &quot;amortization&quot;) or&#10;//(lower(payload.message) contains &quot;move-in&quot;) or&#10;//(lower(payload.message) contains &quot;own&quot;) or&#10;//(lower(payload.message) contains &quot;offer&quot;) or&#10;//(lower(payload.message) contains &quot;closing&quot;) or&#10;//(lower(payload.message) contains &quot;rent to own&quot;) or&#10;//(lower(payload.message) contains &quot;payment terms&quot;) or&#10;//(lower(payload.message) contains &quot;financing&quot;) or&#10;//(lower(payload.message) contains &quot;location&quot;) or&#10;//(lower(payload.message) contains &quot;site&quot;) or&#10;//(lower(payload.message) contains &quot;vicinity&quot;) or&#10;//(lower(payload.message) contains &quot;neighborhood&quot;) or&#10;//(lower(payload.message) contains &quot;viewing&quot;) or&#10;//(lower(payload.message) contains &quot;ocular&quot;) or&#10;//(lower(payload.message) contains &quot;open house&quot;) or&#10;//(lower(payload.message) contains &quot;tripping&quot;) or&#10;//(lower(payload.message) contains &quot;walkthrough&quot;) or&#10;//(lower(payload.message) contains &quot;presentation&quot;) or&#10;//(lower(payload.message) contains &quot;launch&quot;) or&#10;//(lower(payload.message) contains &quot;event&quot;) or&#10;//(lower(payload.message) contains &quot;promo&quot;) or&#10;//(lower(payload.message) contains &quot;discount&quot;) or&#10;//(lower(payload.message) contains &quot;investment&quot;) or&#10;//(lower(payload.message) contains &quot;bedroom&quot;) or&#10;//(lower(payload.message) contains &quot;construction&quot;) or&#10;//(lower(payload.message) contains &quot;being constructed&quot;)]">
+				<set-variable value="#[payload]" doc:name="payload" doc:id="d08e2193-c1bc-4598-9117-ddf7c1bb14cc" variableName="payload"/>
+				<flow-ref doc:name="getProjectAndUnit" doc:id="bc727001-a5bb-4503-850b-1f63f225a92b" name="projectUnitBuyerFlow"/>
+				<ee:transform doc:name="Transform Message" doc:id="a57d3043-ea7d-4d37-a75d-b673a98d556c" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/java
+---
+[
+    {
+        "Description" : vars.payload.message,
+        "Origin" : "LinkedIn",
+        "MulesoftCaseOrigin__c": "LinkedIn",
+        "Project__c" : vars.projectUnitPair."Shang Summit".projectId default Mule::p('project.default.id'),
+//        "Current_Unit__c" :  vars.projectUnitPair."Shang Summit".unitId default Mule::p('unit.default.id'),
+        "SuppliedName" : (vars.payload.FirstName ++ " " ++ payload.LastName) default "N/A",
+        "LinkedIn_Profile__c" : vars.payload.LinkedInProfile  default "N/A",
+        "Reason" : "Digital Inquiries",
+        "ContactId" : vars.buyerId default Mule::p('buyer.default.id')
+    } 
+]]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<flow-ref doc:name="createcase" doc:id="1bb7df99-d671-44ab-8bcd-bd700b18d963" name="createcase"/>
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="Logger" doc:id="0ff28011-1517-47a4-9f6b-04040f1decc3" message="#[payload]"/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<!-- [STUDIO:"getProjectAndUnit"]<flow name="getProjectAndUnit" doc:id="761e82c2-e292-4206-b380-9cc1d676d5f6" >
+		<http:listener doc:name="Listener" doc:id="1951c565-8dab-4acd-9cbf-0b5417fd87b6" config-ref="HTTP_Listener_config" path="/query"/>
+		<set-variable value='#[%dw 2.0&#10;output application/json&#10;var currentPage = "Shang Summit"&#10;var displayNames = {&#10;  "unit": {&#10;&#10;"Shang Properties" : "The Shang Grand Tower",&#10;"The Rise Makati Official": "The Rise Makati",&#10;"Shang Summit": "Shang Summit",&#10;"Haraya Residences": "Haraya Residences",&#10;"Aurelia Residences": "Aurelia Residences",&#10;"Laya by Shang Properties Official": "Laya by Shang Properties",&#10;"Shang Residences at Wack Wack": "Shang Residences at Wack Wack",&#10;"Shang Bauhinia Residences": "Shang Bauhinia Residences",&#10;"Shang International Sales": "The Shang Grand Tower"&#10;}&#10;}&#10;&#10;&#45;&#45;-&#10;[  &#10;  {&#10;    object   : "Project__c",&#10;    name     : displayNames.unit[currentPage&#93; default "Shang Summit",&#10;    storeKey : "project"&#10;  },&#10;  {&#10;    object   : "Unit_Inventory__c",&#10;    name     : "12E-ET",&#10;    storeKey : "unit"&#10;  }&#10;&#93;&#93;' doc:name="Set Variable" doc:id="8fe4c819-7f65-4438-9fea-91263a45f078" variableName="lookups"/>
+		<set-variable value="#[{}&#93;" doc:name="queryResults" doc:id="9fca5f63-6d58-4274-a1b6-68b00750e059" variableName="queryResults"/>
+		<foreach doc:name="For Each" doc:id="6631c94f-fe6c-4205-bd8d-59e034310519" collection="vars.lookups">
+			<set-variable value="#[payload&#93;" doc:name="Set Variable" doc:id="863e8565-5881-40ae-ae08-a68e0d957999" variableName="currentItem"/>
+			<set-variable value="#[&quot;SELECT Id FROM &quot; ++ payload.object ++ &quot; WHERE Name = '&quot; ++ payload.name  ++ &quot;' LIMIT 1&quot;&#93;" doc:name="Set Variable" doc:id="35401ee8-d442-4470-9184-5368b52d4a70" variableName="soql"/>
+			<salesforce:query doc:name="Query" doc:id="d29141c2-621c-4a3a-be3d-b4c65c9af135" config-ref="Salesforce_Config" >
+				<salesforce:salesforce-query ><![CDATA[#[vars.soql&#93;&#93;&#93;></salesforce:salesforce-query>
+			</salesforce:query>
+			<ee:transform doc:name="Transform Message" doc:id="ba032f31-9ecd-4208-8f2c-1187d1cd4323" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+payload&#93;&#93;></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<logger level="INFO" doc:name="Logger" doc:id="1e696fb4-028e-4eb4-bea6-9b8dd53ca3c5" message="#[payload&#93;"/>
+			<set-variable value="#[%dw 2.0&#10;output application/json&#10;&#45;&#45;-&#10;vars.queryResults ++ {(vars.currentItem.storeKey): (payload[0&#93;.Id)}&#93;" doc:name="Set Variable" doc:id="13a772bb-a4ad-4b0c-a528-3e072a0965ed" variableName="queryResults" mimeType="application/json"/>
+		</foreach>
+		<logger level="INFO" doc:name="Logger" doc:id="6de427be-1e1c-4178-bdca-1ff5d5423c95" message="#[payload&#93;" />
+	</flow> [STUDIO] -->
+	<!-- [STUDIO:"Get_Buyer_Project_Unit"]<sub-flow name="Get_Buyer_Project_Unit" doc:id="3b1a0c40-7bec-4d31-ba72-d12e4f8a1c5e" >
+		<salesforce:query doc:name="Query" doc:id="84c0cdd5-e79e-4bab-aec2-c8bc07e541c7" config-ref="Salesforce_Config" >
+			<salesforce:salesforce-query ><![CDATA[SELECT Id, Name, Project__c, Unit__c, Unit__r.Name, Unit__r.Project__r.Name, Unit__r.Project__r.Id FROM Contact&#93;&#93;></salesforce:salesforce-query>
+		</salesforce:query>
+		<ee:transform doc:name="Transform Message" doc:id="ac9f8af8-caad-406b-a5d7-2c50c6594248" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+payload[1&#93;&#93;&#93;></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<set-variable value="#[payload.Id&#93;" doc:name="Buyer ID" doc:id="e8390bf0-1a9a-4598-8272-197dbd3541fb" variableName="buyerId"/>
+		<set-variable value="#[payload.Unit__r.Project__r.Id&#93;" doc:name="Project ID" doc:id="bfc054e7-dd16-474c-9c3f-95c9ef9dd420" variableName="projectId"/>
+		<set-variable value="#[payload.Unit__c&#93;" doc:name="Unit ID" doc:id="4b917596-a210-4e81-b670-47816e05aca7" variableName="unitId"/>
+		<ee:transform doc:name="Transform Message" doc:id="221a94c1-32fd-4277-9017-01e5da70bbd4" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	"Project Id" : vars.projectId,
+	"Unit Id": vars.unitId,
+	"Buyer Id": vars.buyerId
+}&#93;&#93;></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="a21d944e-4fd1-4847-bc89-d13fd6e1931c" message="#[payload&#93;"/>
+	</sub-flow> [STUDIO] -->
+	<!-- [STUDIO:"sf-fetch-data-subflow"]<sub-flow name="sf-fetch-data-subflow" doc:id="a2aafafc-3b02-42ae-92d5-98636930d849">
+    <!&#45;&#45; Step 1: Store queries in a collection &#45;&#45;>
+    <set-variable variableName="queries" value="#[%dw 2.0&#10;output application/json&#10;&#45;&#45;-&#10;{&#10;	&quot;queries&quot; : [&#10;&quot;SELECT Id, Name, Project__c,Project__r.Name FROM Unit_Inventory__c&quot;,&#10;&quot;SELECT Id, Name FROM Project__c WHERE Name = 'Shang Properties'&quot;,&#10;&quot;SELECT Id, Name FROM Contact&quot;&#10;&#93;&#10;}&#93;"/>
+
+    <!&#45;&#45; Step 2: Iterate through queries &#45;&#45;>
+		<foreach collection="#[vars.queries.queries&#93;" doc:name="Loop Queries">
+        
+        <!&#45;&#45; Step 3: Decide based on which query &#45;&#45;>
+        <set-variable value="#[payload&#93;" doc:name="Set Variable" doc:id="2fcbdd5b-fca1-45c2-8a38-4ac022d9b7ce" variableName="currentQuery"/>
+			<salesforce:query doc:name="Query" doc:id="8a3ac04a-fbcc-4d51-af14-481c097c5b40" config-ref="Salesforce_Config">
+			<salesforce:salesforce-query><![CDATA[#[payload&#93;&#93;&#93;></salesforce:salesforce-query>
+		</salesforce:query>
+			<choice>
+            <when expression="#[vars.currentQuery contains('Unit_Inventory__c')&#93;">
+                <set-variable variableName="unitId" value="#[payload[0&#93;.Id&#93;"/>
+					<set-variable variableName="projectId" value="#[payload[0&#93;.Project__c&#93;" />
+            
+</when>
+            <when expression="#[vars.currentQuery contains('Contact')&#93;">
+                <set-variable variableName="buyerId" value="#[payload[0&#93;.Id&#93;"/>
+            </when>
+				<otherwise >
+					<logger level="INFO" doc:name="Logger" doc:id="e20656a2-9ec2-45ed-ab0e-243665b3f3d4" message='#["payload"&#93;'/>
+				</otherwise>
+        
+</choice>
+    </foreach>
+</sub-flow> [STUDIO] -->
+	<sub-flow name="projectUnitBuyerFlow" doc:id="f0ede9f0-dc25-4b92-a696-3c16cfcfa52b" >
+		<set-variable value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;	"queries" : [&#10;"SELECT Id, Name, Project__c,Project__r.Name FROM Unit_Inventory__c",&#10;"SELECT Id, Name FROM Contact"&#10;]&#10;}]' doc:name="Set Variable" doc:id="65693b0f-3022-4cc1-8693-d7bb8b720f0e" variableName="queries"/>
+		<foreach doc:name="For Each" doc:id="a1f781e0-8841-4a0f-8730-add3ddc7f8e9" collection="#[vars.queries.queries]">
+			<set-variable value="#[payload]" doc:name="Set Variable" doc:id="c2c70d30-99bb-4184-8ab3-a97e117050ca" variableName="currentQuery" />
+			<salesforce:query doc:name="Query" doc:id="a797fac4-7f0d-42d4-abdf-79d8d562a0e6" config-ref="Salesforce_Config" >
+				<salesforce:salesforce-query ><![CDATA[#[payload]]]></salesforce:salesforce-query>
+			</salesforce:query>
+			<choice doc:name="Choice" doc:id="d110277d-0f8c-4dd9-a968-7d5943cb6393" >
+				<when expression="#[vars.currentQuery contains('Contact')]" >
+					<set-variable value="#[payload[0].Id]" doc:name="Set Variable" doc:id="e04f16f1-2ddd-4c6b-a9d0-f2ac46ae7fd2" variableName="buyerId" />
+				</when>
+				<when expression="#[vars.currentQuery contains('Unit_Inventory__c')]" >
+					<ee:transform doc:name="Transform Message" doc:id="96a1c44f-baac-4459-84d2-7b937bd65e81" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+					<ee:transform doc:name="Transform Message1" doc:id="5a12c00e-de8d-4273-8004-3ab12b1f5d71" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload filter ((item, index) -> item.Project__r.Name != null)
+]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+					<ee:transform doc:name="Transform Message2" doc:id="951514a3-23cc-4ce6-967e-3f48c4652bda" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var groupedPayload = payload groupBy ((item, index) -> item.Project__r.Name)
+---
+
+groupedPayload mapObject ((value, key) -> (key): {"unitId": value[0].Id, "projectId": value[0].Project__c})]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+					<set-variable value="#[payload]" doc:name="Set Variable" doc:id="65dc3fd0-11a8-464d-9594-78df3a6b98b2" variableName="projectUnitPair"/>
+				</when>
+				<otherwise >
+					<logger level="INFO" doc:name="Logger" doc:id="2afba210-835e-46aa-91c0-7bd5023c2616" message='#["payload"]' />
+				</otherwise>
+			</choice>
+		</foreach>
+	</sub-flow>
+	
+	
+</mule>

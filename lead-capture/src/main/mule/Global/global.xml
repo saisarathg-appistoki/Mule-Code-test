@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties" xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:google-sheets="http://www.mulesoft.org/schema/mule/google-sheets"
+	xmlns:tls="http://www.mulesoft.org/schema/mule/tls" xmlns:google-drive="http://www.mulesoft.org/schema/mule/google-drive" xmlns:file="http://www.mulesoft.org/schema/mule/file" xmlns:email="http://www.mulesoft.org/schema/mule/email" xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd
+http://www.mulesoft.org/schema/mule/email http://www.mulesoft.org/schema/mule/email/current/mule-email.xsd
+http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd
+http://www.mulesoft.org/schema/mule/google-drive http://www.mulesoft.org/schema/mule/google-drive/current/mule-google-drive.xsd
+http://www.mulesoft.org/schema/mule/tls http://www.mulesoft.org/schema/mule/tls/current/mule-tls.xsd
+http://www.mulesoft.org/schema/mule/google-sheets http://www.mulesoft.org/schema/mule/google-sheets/current/mule-google-sheets.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd">
+	<http:listener-config name="HTTPS_Listener_Configuration" doc:name="HTTP Listener config" doc:id="62487529-6040-4807-a1da-eb46364120e2" basePath="/LeadCapture" >
+		<http:listener-connection host="0.0.0.0" port="8082" protocol="HTTPS">
+			<tls:context >
+				<tls:key-store type="jks" path="mule.jks" keyPassword="password" password="password" />
+			</tls:context>
+		</http:listener-connection>
+	</http:listener-config>
+	<file:config name="File_Config" doc:name="File Config" doc:id="276616f1-8233-4ffa-875b-3a7046ada119" >
+		<file:connection workingDir="C:\Users\User\Desktop\FileReadTest" />
+	</file:config>
+	<google-drive:config name="Google_Drive_Connector_Config" doc:name="Google Drive Connector Config" doc:id="5a7b542e-e702-444b-bac4-0ae8439c9e8e" >
+		<google-drive:oauth2-connection >
+			<google-drive:oauth-authorization-code consumerKey="${secure::google.consumerkey}" accessTokenUrl="https://oauth2.googleapis.com/token" consumerSecret="${secure::google.consumersecret}"/>
+			<google-drive:oauth-callback-config listenerConfig="HTTP_Listener_config" callbackPath="/google/callback" authorizePath="/google/authorize" externalCallbackUrl="${google.callback.url}"/>
+		</google-drive:oauth2-connection>
+	</google-drive:config>
+	<salesforce:sfdc-config name="Salesforce_Config" doc:name="Salesforce Config" doc:id="3af53481-7846-4312-b481-19cd1807c4b6">
+		<salesforce:basic-connection username="${secure::SFDC_USERNAME}" password="${SFDC_PASSWORD}" securityToken="${secure::SFDC_SECURITY_TOKEN}" url="${SFDC_AUTH_URL}" />
+	</salesforce:sfdc-config>
+	<http:request-config name="GoogleSheets" doc:name="HTTP Request configuration" doc:id="653629d8-d5b8-4a8c-8ac7-666d2906db95" >
+		<http:request-connection host="${googlesheet.host}" protocol="HTTPS"/>
+	</http:request-config>
+	<http:request-config name="GoogleAPIs" doc:name="HTTP Request configuration" doc:id="ec65cf61-7d09-40ce-8aaf-105c4dc00aa6" >
+		<http:request-connection host="${googleapi.host}" protocol="HTTPS"/>
+	</http:request-config>
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config" doc:id="e4212355-822f-4fff-9cbc-193110137fc2" basePath="/LeadCapture" >
+		<http:listener-connection host="${http.host}" port="${http.port}" />
+	</http:listener-config>
+	<http:request-config name="FacebookGraphAPI" doc:name="HTTP Request configuration" doc:id="13e16e1d-c5d0-408b-a508-1c44c5439d39" >
+		<http:request-connection protocol="HTTPS" host="${facebook.host}" />
+	</http:request-config>
+	<configuration-properties doc:name="Configuration properties" doc:id="e794289c-1dc0-4d1c-bbb3-8d4c07dda747" file="mule-artifact.properties" />
+	<google-sheets:config name="Google_Sheets_Config" doc:name="Google Sheets Config" doc:id="cea23e53-fe97-4e2a-9fc5-12e6fa418378" >
+		<google-sheets:oauth-2-0-connection >
+			<google-sheets:oauth-authorization-code consumerKey="${secure::google.consumerkey}" consumerSecret="${secure::google.consumersecret}" />
+			<google-sheets:oauth-callback-config listenerConfig="HTTP_Listener_config" callbackPath="/googlesheet/callback" authorizePath="/googlesheet/authorize" externalCallbackUrl="${googlesheet.callback.url}"/>
+		</google-sheets:oauth-2-0-connection>
+	</google-sheets:config>
+	<http:request-config name="LinkedIn.com" doc:name="HTTP Request configuration" doc:id="c1181981-605a-46cf-93f2-8bef8ef59932" >
+		<http:request-connection host="www.linkedin.com" />
+	</http:request-config>
+	<http:request-config name="api.linkedin.com" doc:name="HTTP Request configuration" doc:id="6e444eba-4ed5-4972-9750-f0e90592104e" >
+		<http:request-connection host="api.linkedin.com" protocol="HTTPS"/>
+	</http:request-config>
+	<http:request-config name="InstagramGraphAPI" doc:name="HTTP Request configuration" doc:id="b8571455-4a76-4dbf-a700-607ddf759e33" >
+		<http:request-connection host="${instagram.host}" protocol="HTTPS"/>
+	</http:request-config>
+	<global-property doc:name="Global Property" doc:id="4614f716-0f80-43a7-b7bd-2f8bee32ab0e" name="env" value="prod" />
+	<configuration-properties doc:name="Configuration properties" doc:id="64def0ec-99de-47f0-b0b1-b3504b9ad5d1" file="config/${env}.properties" />
+	<secure-properties:config name="Secure_Properties_Config" doc:name="Secure Properties Config" doc:id="9cbcdba9-4fc4-4177-bb58-d8b8b269775e" file="config/${env}.properties" key="${encryptionkey}" >
+		<secure-properties:encrypt algorithm="Blowfish" />
+	</secure-properties:config>
+</mule>
